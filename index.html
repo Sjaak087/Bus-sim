@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101923" />
+  <meta name="description" content="Climb winding mountain roads, deliver your passengers and keep your bus in shape in this original 3D career driving game." />
+  <title>Mountain Bus Career — 3D Driving</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="game-shell">
+    <div id="scene-root" aria-label="3D mountain bus driving scene"></div>
+    <div class="vignette"></div>
+    <div class="grain"></div>
+
+    <header class="topbar">
+      <button class="brand" id="brand-home" aria-label="Home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><b>MOUNTAIN</b><small>BUS CAREER</small></span>
+      </button>
+      <div class="topbar-right">
+        <div class="career-chip"><span class="status-dot"></span><span id="top-career-label">CAREER MODE</span></div>
+        <button class="icon-btn" id="sound-btn" title="Toggle sound" aria-label="Toggle sound"><span id="sound-icon">♪</span></button>
+      </div>
+    </header>
+
+    <main id="screens">
+      <section class="screen active" id="home-screen">
+        <div class="home-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> THE MOUNTAIN IS CALLING</div>
+          <h1>TAKE THE<br /><em>HIGH</em> ROAD.</h1>
+          <p class="hero-sub">Every climb is a challenge. Every stop is counting on you.<br />Keep your cool, manage your brakes and make it to the top.</p>
+          <div class="home-actions">
+            <button class="primary-btn" id="play-btn"><span>START CAREER</span><b>↗</b></button>
+            <button class="text-btn" id="how-btn">HOW TO DRIVE <span>→</span></button>
+          </div>
+          <div class="home-stats">
+            <div><b>3D</b><span>MOUNTAIN ROADS</span></div>
+            <i></i>
+            <div><b>05</b><span>CAREER ROUTES</span></div>
+            <i></i>
+            <div><b>°C</b><span>LIVE TEMPERATURES</span></div>
+          </div>
+        </div>
+        <div class="home-side-note"><span>01 / 05</span><b>THE ALPINE ROUTE</b><small>UPHILL. ALL THE WAY.</small></div>
+        <div class="scroll-hint"><span></span> MOUNTAIN BUS CAREER</div>
+      </section>
+
+      <section class="screen" id="career-screen">
+        <div class="panel-heading">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR JOURNEY STARTS HERE</div><h2>CAREER <em>ROUTES</em></h2><p>Choose your next climb. Complete routes to unlock the mountain network.</p></div>
+          <button class="back-btn" id="career-back">← BACK</button>
+        </div>
+        <div class="career-content">
+          <div class="route-list" id="route-list"></div>
+          <aside class="career-aside">
+            <div class="progress-card">
+              <div class="aside-label">CAREER PROGRESS</div>
+              <div class="progress-number"><strong id="career-complete">0</strong><span>/ 5</span></div>
+              <div class="progress-track"><i id="career-progress-bar"></i></div>
+              <p>Routes completed</p>
+            </div>
+            <div class="tips-card"><div class="tip-icon">✦</div><div class="aside-label">DRIVER'S NOTE</div><p>Long downhill braking builds heat quickly. Release the brake when you can and let the air cool the discs.</p></div>
+            <div class="wallet-card"><span>CAREER CREDITS</span><b>◆ <strong id="career-credits">0</strong></b></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="screen" id="how-screen">
+        <div class="how-panel">
+          <div class="eyebrow"><span class="eyebrow-line"></span> FIRST DAY ON THE JOB</div>
+          <h2>KNOW YOUR <em>BUS.</em></h2>
+          <div class="control-grid">
+            <div class="control-item"><kbd>W</kbd><kbd>↑</kbd><div><b>ACCELERATE</b><small>Build speed and climb hills.</small></div></div>
+            <div class="control-item"><kbd>S</kbd><kbd>↓</kbd><div><b>BRAKE</b><small>Brake temperature rises while braking.</small></div></div>
+            <div class="control-item"><kbd>A</kbd><kbd>←</kbd><kbd>D</kbd><kbd>→</kbd><div><b>STEER</b><small>Follow the road and stay on the asphalt.</small></div></div>
+            <div class="control-item"><kbd>SPACE</kbd><div><b>HANDBRAKE</b><small>Strong short braking, with extra heat.</small></div></div>
+            <div class="control-item"><kbd>C</kbd><div><b>CAMERA</b><small>Switch between chase and cockpit views.</small></div></div>
+            <div class="control-item"><kbd>ESC</kbd><div><b>PAUSE</b><small>Pause or return to the route list.</small></div></div>
+          </div>
+          <div class="temperature-explain">
+            <div><span class="temp-swatch brake-swatch"></span><b>BRAKE TEMPERATURE</b><p>Repeated braking heats the brakes. At critical heat, braking power fades and can fail. Stop braking to let them cool.</p></div>
+            <div><span class="temp-swatch engine-swatch"></span><b>ENGINE TEMPERATURE</b><p>Hard uphill driving heats the engine. If it overheats, the engine shuts down until it cools enough to restart.</p></div>
+          </div>
+          <button class="primary-btn" id="how-play"><span>GOT IT — LET'S DRIVE</span><b>↗</b></button>
+          <button class="back-btn how-back" id="how-back">← BACK</button>
+        </div>
+      </section>
+
+      <section class="screen" id="pause-screen">
+        <div class="modal-card pause-card">
+          <div class="eyebrow"><span class="eyebrow-line"></span> TAKE A BREATHER</div>
+          <h2>PAUSED<span>.</span></h2>
+          <p>Your bus is safely waiting on the mountain road.</p>
+          <button class="primary-btn full-btn" id="resume-btn"><span>CONTINUE DRIVING</span><b>↗</b></button>
+          <button class="secondary-btn full-btn" id="restart-btn">RESTART ROUTE</button>
+          <button class="text-btn centered" id="quit-btn">BACK TO CAREER ROUTES</button>
+        </div>
+      </section>
+
+      <section class="screen" id="result-screen">
+        <div class="modal-card result-card">
+          <div class="result-medal">★</div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> ROUTE COMPLETE</div>
+          <h2>MADE IT TO<br /><em>THE TOP.</em></h2>
+          <p id="result-route-name">Alpine Route</p>
+          <div class="result-stats"><div><b id="result-time">00:00</b><span>DRIVE TIME</span></div><div><b id="result-credits">+0</b><span>CREDITS EARNED</span></div><div><b id="result-brakes">0°</b><span>PEAK BRAKES</span></div></div>
+          <button class="primary-btn full-btn" id="next-route-btn"><span>CONTINUE CAREER</span><b>↗</b></button>
+          <button class="text-btn centered" id="result-home-btn">ROUTE SELECT</button>
+        </div>
+      </section>
+    </main>
+
+    <section id="game-hud" class="hidden" aria-live="polite">
+      <div class="mission-strip"><div class="mission-index"><span>ROUTE</span><b id="hud-route-number">01</b></div><div class="mission-name"><b id="hud-route-name">THE ALPINE ROUTE</b><span id="hud-destination">DESTINATION · SUMMIT STATION</span></div><div class="mission-progress"><div class="progress-label"><span>CLIMB PROGRESS</span><b id="hud-progress-label">0%</b></div><div class="progress-track"><i id="hud-progress"></i></div></div><button class="hud-pause" id="pause-btn" aria-label="Pause">Ⅱ</button></div>
+
+      <div class="hud-left-stack">
+        <div class="temp-card brake-card" id="brake-card"><div class="temp-card-top"><span class="temp-icon">◉</span><span>BRAKE SYSTEM</span><b id="brake-status" class="system-status">COOL</b></div><div class="temp-reading"><strong id="brake-temp">70</strong><sup>°C</sup></div><div class="temp-bar"><i id="brake-bar"></i></div><div class="temp-footer"><span>COOL</span><span>HOT</span><span>CRITICAL</span></div><div class="temp-warning" id="brake-warning">BRAKE TEMPERATURE HIGH</div></div>
+        <div class="temp-card engine-card" id="engine-card"><div class="temp-card-top"><span class="temp-icon">⌁</span><span>ENGINE</span><b id="engine-status" class="system-status">NORMAL</b></div><div class="temp-reading"><strong id="engine-temp">78</strong><sup>°C</sup></div><div class="temp-bar"><i id="engine-bar"></i></div><div class="temp-footer"><span>COOL</span><span>HOT</span><span>STOP</span></div><div class="temp-warning" id="engine-warning">ENGINE TEMPERATURE HIGH</div></div>
+      </div>
+
+      <div class="hud-right-stack">
+        <div class="weather-pill"><span>☀</span><b>ALPINE DAY</b><i></i><span id="hud-altitude">ALT 420 M</span></div>
+        <div class="route-mini"><span class="mini-label">NEXT CHECKPOINT</span><b id="hud-checkpoint">MOUNTAIN PASS</b><div class="mini-distance"><strong id="hud-distance">600</strong><span>METRES</span></div></div>
+      </div>
+
+      <div class="bottom-hud">
+        <div class="speed-panel"><div class="speed-value"><strong id="speed-value">0</strong><span>KM/H</span></div><div class="gear-box"><small>GEAR</small><b id="gear-value">N</b></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><b id="rpm-value">700</b></div><div class="rpm-bar"><i id="rpm-bar"></i></div></div></div>
+        <div class="drive-feedback"><span id="drive-message">READY TO CLIMB</span><div class="drive-lights"><i class="active"></i><i></i><i></i></div></div>
+        <div class="control-hint"><span>W / ↑</span> THROTTLE <i></i><span>S / ↓</span> BRAKE <i></i><span>A D</span> STEER</div>
+      </div>
+
+      <div id="alert-banner" class="alert-banner hidden"><span>!</span><b id="alert-text">BRAKES OVERHEATING</b></div>
+      <div id="engine-stall-overlay" class="stall-overlay hidden"><div class="stall-box"><span>ENGINE PROTECTION</span><b>ENGINE SHUT DOWN</b><p>Let the engine cool before it can restart.</p><div class="stall-temp"><strong id="stall-temp">125</strong>°C</div></div></div>
+      <div id="mobile-controls" class="mobile-controls"><div class="steer-touch"><button data-control="left">◀</button><button data-control="right">▶</button></div><div class="pedal-touch"><button data-control="brake" class="touch-brake">BRAKE</button><button data-control="throttle" class="touch-gas">GAS</button></div></div>
+    </section>
+
+    <div id="toast" class="toast"></div>
+    <div class="build-tag">MOUNTAIN BUS CAREER <span>•</span> BUILD 1.0</div>
+  </div>
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
