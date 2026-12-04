@@ -1,42 +1,33 @@
-# Mountain Bus Career — Coach Simulator 2.0
+# Mountain Bus Career — 3D Coach Simulator
 
-An original 3D mountain-coach career driving game designed for GitHub Pages. It uses Three.js from a public CDN and saves career progress locally in the browser. No Firebase, account system, server, or backend is used.
+Een zelfstandige 3D-bergbusgame voor GitHub Pages. De game gebruikt Three.js via een publieke CDN en bewaart carrièrevoortgang lokaal in de browser. Er is geen Firebase, account of backend nodig.
 
-## Publish on GitHub Pages
+## Installeren op GitHub Pages
 
-1. Extract the ZIP.
-2. Upload **all files and folders inside the extracted folder** directly into the root of your GitHub repository. `index.html` must sit at the repository root next to `game.js`, `world.js`, `routes.js`, and `styles.css`.
-3. In GitHub, open **Settings → Pages**.
-4. Select **Deploy from a branch**, choose `main` and `/ (root)`, then save.
-5. Open the published site and hard-refresh with `Ctrl + Shift + R`.
+1. Pak de ZIP uit.
+2. Upload **alle bestanden en mappen uit deze ZIP rechtstreeks naar de hoofdmap** van je GitHub-repository.
+3. Laat `index.html`, `styles.css`, `game.js`, `world.js` en `routes.js` in de hoofdmap staan. Laat ook de volledige map `js/` staan.
+4. Open GitHub **Settings → Pages**.
+5. Kies **Deploy from a branch**, selecteer `main` en `/ (root)` en sla op.
+6. Open de gepubliceerde site en ververs met `Ctrl + Shift + R`.
 
-The 3D engine is loaded from `cdn.jsdelivr.net`, so an internet connection is required when the game is opened. No build step is required.
+`index.html` laadt de volledige gamecode uit `js/game.js`. Dit bestand bevat de volledige implementatie (476 regels), geen doorverwijzing van één regel. De map `js/` bevat ook de bijbehorende volledige `world.js`- en `routes.js`-modules. De bestanden `game.js`, `world.js` en `routes.js` in de hoofdmap zijn eveneens volledige kopieën voor compatibiliteit.
 
-## Keyboard controls
+De 3D-engine wordt geladen vanaf `cdn.jsdelivr.net`. Daarom is een internetverbinding nodig wanneer je de game speelt. Er is geen build-stap nodig.
 
-| Key | Action |
+## Besturing
+
+| Toets | Actie |
 | --- | --- |
-| W / ↑ | Throttle |
-| S / ↓ | Service brake |
-| A / ← | Steer left |
-| D / → | Steer right |
-| Space | Handbrake |
-| R | Toggle Drive / Reverse (only while stopped) |
-| E | Board passengers at the pickup stop / unload at the terminal |
-| C | Toggle chase / cockpit camera |
-| H | Horn |
-| Esc | Pause / resume |
+| W / ↑ | Gas |
+| S / ↓ | Rem |
+| A / ← | Sturen naar links |
+| D / → | Sturen naar rechts |
+| Spatie | Handrem |
+| R | Vooruit / achteruit schakelen (alleen wanneer je stilstaat) |
+| E | Passagiers laten instappen / uitstappen |
+| C | Wisselen tussen chase- en cockpitcamera |
+| H | Claxon |
+| Esc | Pauzeren / hervatten |
 
-Touch controls are available on small screens.
-
-## Career gameplay
-
-- Five routes with progressively harder switchbacks, exposed cliff edges, rock faces, a ravine bridge and a snow-pass gallery.
-- Stop at the first passenger platform and press **E** to board the route's passengers.
-- Drive to the destination terminal, bring the bus to a stop and press **E** to unload everyone. The route is only completed after unloading.
-- The 3D steering wheel and front tyres follow the steering input. The bus can reverse after selecting R while stationary.
-- Speedometer, gear indicator, RPM, passenger manifest, brake temperature and engine temperature are shown in the HUD.
-- Brake friction creates heat while the bus is moving and the brake pedal is applied. Brakes cool when released; they do not heat while holding the bus stationary.
-- Repeated heavy uphill throttle heats the engine. Overheating shuts it down until it cools.
-- Driving off the road edge at speed causes a route incident and no career reward.
-- Career progress and credits are stored in `localStorage` on the player's device.
+Op kleinere schermen zijn er touchbedieningen.
