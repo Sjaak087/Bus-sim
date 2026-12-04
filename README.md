@@ -1,50 +1,42 @@
-# Mountain Bus Career
+# Mountain Bus Career — Coach Simulator 2.0
 
-An original browser-based 3D uphill bus driving career game for GitHub Pages.
-
-## Features
-
-- 3D mountain roads, a procedural bus, roadside scenery, lighting and chase/cockpit cameras.
-- Five career routes that unlock as you complete earlier climbs.
-- Live brake and engine temperatures.
-- Brake fade and temporary brake failure after sustained overheating; brakes cool when released.
-- Engine protection shutdown when the engine overheats; it can restart after cooling.
-- Speed, RPM, gears, route progress, checkpoints and career credits.
-- Keyboard and mobile touch controls.
-- Career progress saved in the player's browser using `localStorage`.
-- No Firebase, accounts, server or build step.
+An original 3D mountain-coach career driving game designed for GitHub Pages. It uses Three.js from a public CDN and saves career progress locally in the browser. No Firebase, account system, server, or backend is used.
 
 ## Publish on GitHub Pages
 
-1. Extract this ZIP.
-2. Upload **the contents** directly into the root of your GitHub repository. `index.html`, `styles.css`, `game.js`, `world.js` and `routes.js` must be next to each other in the repository root. Do not upload an extra enclosing folder.
-3. In the repository, open **Settings → Pages**.
-4. Select **Deploy from a branch**, choose your main branch and `/ (root)`, then save.
-5. Open the published Pages URL and hard-refresh once (`Ctrl + Shift + R`).
+1. Extract the ZIP.
+2. Upload **all files and folders inside the extracted folder** directly into the root of your GitHub repository. `index.html` must sit at the repository root next to `game.js`, `world.js`, `routes.js`, and `styles.css`.
+3. In GitHub, open **Settings → Pages**.
+4. Select **Deploy from a branch**, choose `main` and `/ (root)`, then save.
+5. Open the published site and hard-refresh with `Ctrl + Shift + R`.
 
-The game uses the Three.js module from jsDelivr (`three@0.170.0`), so the browser needs an internet connection to load the 3D engine. Firebase is not used. Save data stays in that browser and does not sync between devices.
+The 3D engine is loaded from `cdn.jsdelivr.net`, so an internet connection is required when the game is opened. No build step is required.
 
-## Controls
+## Keyboard controls
 
 | Key | Action |
-|---|---|
-| W / ↑ | Accelerate |
-| S / ↓ | Brake |
-| A / ← and D / → | Steer |
+| --- | --- |
+| W / ↑ | Throttle |
+| S / ↓ | Service brake |
+| A / ← | Steer left |
+| D / → | Steer right |
 | Space | Handbrake |
-| C | Switch chase/cockpit camera |
-| Esc | Pause |
+| R | Toggle Drive / Reverse (only while stopped) |
+| E | Board passengers at the pickup stop / unload at the terminal |
+| C | Toggle chase / cockpit camera |
 | H | Horn |
+| Esc | Pause / resume |
 
-## Temperature systems
+Touch controls are available on small screens.
 
-Repeated braking raises brake temperature. Heat causes brake fade and can cause a temporary brake failure. Releasing the brake allows the brakes to cool. Uphill engine load raises engine temperature; at the protection threshold the engine shuts down and restarts after it cools.
+## Career gameplay
 
-## Project layout
-
-- `index.html` — page and UI
-- `styles.css` — styling
-- `game.js` — game logic (main entry point)
-- `world.js` — Three.js world and bus model
-- `routes.js` — career route definitions
-- `js/` — matching copies for older links that use the `js/` paths
+- Five routes with progressively harder switchbacks, exposed cliff edges, rock faces, a ravine bridge and a snow-pass gallery.
+- Stop at the first passenger platform and press **E** to board the route's passengers.
+- Drive to the destination terminal, bring the bus to a stop and press **E** to unload everyone. The route is only completed after unloading.
+- The 3D steering wheel and front tyres follow the steering input. The bus can reverse after selecting R while stationary.
+- Speedometer, gear indicator, RPM, passenger manifest, brake temperature and engine temperature are shown in the HUD.
+- Brake friction creates heat while the bus is moving and the brake pedal is applied. Brakes cool when released; they do not heat while holding the bus stationary.
+- Repeated heavy uphill throttle heats the engine. Overheating shuts it down until it cools.
+- Driving off the road edge at speed causes a route incident and no career reward.
+- Career progress and credits are stored in `localStorage` on the player's device.

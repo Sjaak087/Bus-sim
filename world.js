@@ -11,7 +11,7 @@ function seeded(seed) {
   };
 }
 
-function makeMaterial(color, roughness = 0.9, extra = {}) {
+function mat(color, roughness = 0.9, extra = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 }
 
@@ -20,35 +20,33 @@ export class MountainWorld {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9eb8bb);
-    this.scene.fog = new THREE.Fog(0x9eb8bb, 125, 720);
-
-    this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1600);
-    this.camera.position.set(0, 8, 17);
+    this.scene.fog = new THREE.Fog(0x9eb8bb, 120, 780);
+    this.camera = new THREE.PerspectiveCamera(64, 1, 0.1, 2200);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
-    this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    this.renderer.setSize(container.clientWidth || innerWidth, container.clientHeight || innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.16;
     container.appendChild(this.renderer.domElement);
 
-    this.scene.add(new THREE.HemisphereLight(0xd9edee, 0x58685a, 2.1));
-    const sun = new THREE.DirectionalLight(0xffe6bd, 2.5);
-    sun.position.set(-80, 140, 50);
+    this.scene.add(new THREE.HemisphereLight(0xdcebed, 0x4c5c50, 2.0));
+    const sun = new THREE.DirectionalLight(0xffe6c6, 2.8);
+    sun.position.set(-100, 160, 90);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -100; sun.shadow.camera.right = 100;
-    sun.shadow.camera.top = 120; sun.shadow.camera.bottom = -100;
+    sun.shadow.camera.left = -135; sun.shadow.camera.right = 135;
+    sun.shadow.camera.top = 155; sun.shadow.camera.bottom = -135;
     this.scene.add(sun);
-    const fill = new THREE.DirectionalLight(0x9fc8dc, 0.55);
-    fill.position.set(60, 55, -130);
+    const fill = new THREE.DirectionalLight(0xa6cde0, 0.7);
+    fill.position.set(65, 65, -160);
     this.scene.add(fill);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), makeMaterial(0x667d68));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200), mat(0x667d68));
     this.ground.rotation.x = -Math.PI / 2;
-    this.ground.position.y = -120;
+    this.ground.position.y = -230;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
 
@@ -61,113 +59,206 @@ export class MountainWorld {
     this.cameraTarget = new THREE.Vector3();
     this.cameraPosition = new THREE.Vector3();
     this._lastBusInfo = null;
+    this.stopGroups = { pickup: null, destination: null };
     this.installResize();
   }
 
   installResize() {
     const resize = () => {
-      const w = this.container.clientWidth || window.innerWidth;
-      const h = this.container.clientHeight || window.innerHeight;
+      const w = this.container.clientWidth || innerWidth;
+      const h = this.container.clientHeight || innerHeight;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
     };
     window.addEventListener('resize', resize);
     this.resizeHandler = resize;
   }
 
+  addBox(parent, material, size, pos, cast = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    mesh.position.set(...pos);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   createBus() {
     const root = new THREE.Group();
-    const yellow = makeMaterial(0xd3a04d, 0.55, { metalness: 0.15 });
-    const yellowLight = makeMaterial(0xe4b965, 0.52, { metalness: 0.12 });
-    const dark = makeMaterial(0x1b2529, 0.8);
-    const glass = new THREE.MeshStandardMaterial({ color: 0x263e48, roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.88 });
-    const rubber = makeMaterial(0x15191a, 0.95);
-    const metal = makeMaterial(0x899496, 0.45, { metalness: 0.65 });
-    const lamp = new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc15d, emissiveIntensity: 1.4, roughness: 0.25 });
+    const yellow = mat(0xd5a249, 0.52, { metalness: 0.18 });
+    const yellowLight = mat(0xe8bd68, 0.52, { metalness: 0.16 });
+    const dark = mat(0x1b262a, 0.82);
+    const rubber = mat(0x111618, 0.98);
+    const metal = mat(0x9aa6a5, 0.42, { metalness: 0.7 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x294752, roughness: 0.14, metalness: 0.26, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+    const lamp = new THREE.MeshStandardMaterial({ color: 0xffe5a5, emissive: 0xffb94d, emissiveIntensity: 1.7, roughness: 0.24 });
+    const redLamp = new THREE.MeshStandardMaterial({ color: 0xf13e30, emissive: 0xa62214, emissiveIntensity: 0.4 });
 
-    const addBox = (parent, material, size, pos, cast = true) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-      mesh.position.set(...pos);
-      mesh.castShadow = cast; mesh.receiveShadow = true;
-      parent.add(mesh);
-      return mesh;
-    };
+    // Coach body is built as an open-window shell rather than one opaque block.
+    this.addBox(root, yellow, [2.82, 1.42, 7.85], [0, 1.25, 0]);
+    this.addBox(root, dark, [2.9, 0.34, 8.0], [0, 0.58, 0]);
+    this.addBox(root, yellowLight, [2.86, 0.12, 7.88], [0, 1.98, 0]);
+    this.addBox(root, yellow, [2.82, 0.24, 7.86], [0, 3.66, 0]);
+    this.addBox(root, dark, [2.45, 0.18, 7.45], [0, 0.39, 0]);
+    this.addBox(root, yellowLight, [2.82, 0.17, 0.2], [0, 3.49, -3.86]);
 
-    // Main coach shell and lower chassis.
-    addBox(root, yellow, [2.78, 2.8, 7.8], [0, 2.05, 0]);
-    addBox(root, yellowLight, [2.82, 0.28, 7.85], [0, 3.48, 0]);
-    addBox(root, dark, [2.88, 0.42, 7.95], [0, 0.78, 0]);
-    addBox(root, yellowLight, [2.84, 0.12, 7.82], [0, 1.05, 0]);
-    addBox(root, dark, [2.45, 0.18, 7.3], [0, 0.47, 0]);
+    // Front and rear caps, windscreen and panoramic passenger windows.
+    this.addBox(root, yellow, [2.72, 0.82, 0.18], [0, 1.97, -3.9]);
+    this.addBox(root, yellow, [2.72, 1.72, 0.18], [0, 2.43, 3.9]);
+    this.addBox(root, glass, [2.32, 1.12, 0.075], [0, 2.96, -4.005], false);
+    this.addBox(root, dark, [2.45, 0.16, 0.1], [0, 3.55, -3.97]);
+    this.addBox(root, dark, [2.5, 0.19, 0.1], [0, 2.34, -3.99]);
+    this.addBox(root, dark, [2.7, 0.2, 0.15], [0, 1.62, -4.02]);
+    this.addBox(root, metal, [0.8, 0.055, 0.035], [0, 1.91, -4.1], false);
 
-    // Windscreen and destination display at the nose (the bus points along -Z).
-    addBox(root, glass, [2.25, 1.12, 0.08], [0, 2.84, -3.94], false);
-    addBox(root, dark, [2.3, 0.2, 0.11], [0, 3.46, -3.91]);
-    addBox(root, dark, [2.42, 0.18, 0.12], [0, 2.18, -3.96]);
-    addBox(root, dark, [2.55, 0.24, 0.13], [0, 1.52, -3.99]);
-    addBox(root, metal, [0.85, 0.055, 0.04], [0, 1.83, -4.06], false);
-    addBox(root, lamp, [0.36, 0.22, 0.1], [-1.0, 1.7, -4.03], false);
-    addBox(root, lamp, [0.36, 0.22, 0.1], [1.0, 1.7, -4.03], false);
-    addBox(root, dark, [0.35, 0.09, 0.12], [-0.95, 1.32, -4.04]);
-    addBox(root, dark, [0.35, 0.09, 0.12], [0.95, 1.32, -4.04]);
-
-    // Side passenger windows and trim.
     for (const side of [-1, 1]) {
+      // Side window frames and separate glass panes leave the cabin visible.
       for (let i = 0; i < 5; i++) {
-        const z = -2.72 + i * 1.12;
-        addBox(root, glass, [0.045, 1.02, 0.88], [side * 1.405, 2.88, z], false);
-        addBox(root, dark, [0.05, 0.055, 0.94], [side * 1.435, 3.42, z], false);
+        const z = -2.78 + i * 1.15;
+        this.addBox(root, glass, [0.055, 1.08, 0.94], [side * 1.414, 2.82, z], false);
+        this.addBox(root, dark, [0.07, 0.065, 1.0], [side * 1.43, 3.39, z], false);
+        this.addBox(root, dark, [0.07, 0.075, 1.0], [side * 1.43, 2.26, z], false);
       }
-      addBox(root, yellowLight, [0.05, 0.12, 7.2], [side * 1.42, 1.72, 0], false);
-      addBox(root, dark, [0.05, 0.1, 0.9], [side * 1.44, 1.45, 1.8]);
-      addBox(root, metal, [0.06, 0.08, 0.45], [side * 1.47, 1.55, 1.65], false);
+      for (const z of [-3.35, -2.2, -1.05, 0.1, 1.25, 2.4, 3.45]) {
+        this.addBox(root, yellow, [0.12, 1.18, 0.13], [side * 1.39, 2.82, z]);
+      }
+      this.addBox(root, yellowLight, [0.055, 0.14, 7.35], [side * 1.43, 1.78, 0], false);
+      this.addBox(root, dark, [0.07, 0.09, 0.82], [side * 1.46, 1.46, 1.9]);
+      this.addBox(root, metal, [0.075, 0.1, 0.38], [side * 1.49, 1.54, 1.72], false);
+      // Luggage doors and riveted lower panels.
+      for (let z = -2.7; z <= 2.2; z += 1.65) {
+        this.addBox(root, yellowLight, [0.035, 0.32, 1.25], [side * 1.43, 1.29, z], false);
+        this.addBox(root, metal, [0.025, 0.035, 0.13], [side * 1.46, 1.31, z + 0.44], false);
+      }
     }
 
-    // Rear lights and roof hardware.
-    addBox(root, dark, [0.72, 0.25, 0.22], [-0.78, 1.72, 3.98]);
-    addBox(root, dark, [0.72, 0.25, 0.22], [0.78, 1.72, 3.98]);
-    addBox(root, lamp, [0.24, 0.16, 0.04], [-1.02, 1.78, 4.1], false);
-    addBox(root, lamp, [0.24, 0.16, 0.04], [1.02, 1.78, 4.1], false);
-    addBox(root, dark, [1.4, 0.28, 1.25], [0, 3.73, 0.9]);
-    addBox(root, metal, [1.5, 0.05, 0.7], [0, 3.91, 0.9], false);
+    // Front lighting, bumpers, grille and mirror arms.
+    this.addBox(root, dark, [1.32, 0.34, 0.16], [0, 1.72, -4.02]);
+    for (const x of [-1.02, 1.02]) {
+      const headlight = this.addBox(root, lamp, [0.42, 0.25, 0.09], [x, 1.72, -4.12], false);
+      headlight.material = lamp;
+      this.addBox(root, dark, [0.22, 0.1, 0.08], [x, 1.36, -4.11]);
+      const rear = this.addBox(root, redLamp, [0.22, 0.44, 0.08], [x, 1.95, 4.02], false);
+      this.busRearLampMaterial = redLamp;
+      rear.material = redLamp;
+    }
+    this.addBox(root, metal, [2.82, 0.22, 0.18], [0, 0.82, -4.06]);
+    this.addBox(root, metal, [2.82, 0.22, 0.18], [0, 0.82, 4.06]);
 
-    // Wheels with hubs; front pair steers visually.
+    // Roof-mounted air conditioning and roof marker lights.
+    this.addBox(root, dark, [1.45, 0.28, 1.38], [0, 3.9, 0.65]);
+    this.addBox(root, metal, [1.5, 0.06, 0.75], [0, 4.08, 0.65], false);
+    for (const x of [-1.05, -0.35, 0.35, 1.05]) this.addBox(root, lamp, [0.18, 0.055, 0.08], [x, 3.82, -3.88], false);
+
+    // Four suspension-mounted wheels; front pair have a real steering pivot.
     const wheels = [];
-    for (const z of [-2.55, 2.55]) {
+    for (const z of [-2.58, 2.58]) {
       for (const side of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 1.48, 0.78, z);
+        root.add(pivot);
         const wheelGroup = new THREE.Group();
-        wheelGroup.position.set(side * 1.47, 0.78, z);
-        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.34, 24), rubber);
+        pivot.add(wheelGroup);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.59, 0.59, 0.38, 28), rubber);
         tire.rotation.z = Math.PI / 2;
         tire.castShadow = true; wheelGroup.add(tire);
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.365, 16), metal);
-        hub.rotation.z = Math.PI / 2;
-        wheelGroup.add(hub);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.38, 12), dark);
-        cap.rotation.z = Math.PI / 2;
-        wheelGroup.add(cap);
-        root.add(wheelGroup); wheels.push({ group: wheelGroup, front: z < 0, side });
+        const sidewall = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.392, 24), dark);
+        sidewall.rotation.z = Math.PI / 2; sidewall.position.x = side * 0.008; wheelGroup.add(sidewall);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.405, 20), metal);
+        hub.rotation.z = Math.PI / 2; wheelGroup.add(hub);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.42, 16), dark);
+        cap.rotation.z = Math.PI / 2; wheelGroup.add(cap);
+        for (let i = 0; i < 8; i++) {
+          const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.035, 7, 6), mat(0xd9ded8, 0.4, { metalness: 0.7 }));
+          const a = i / 8 * Math.PI * 2;
+          bolt.position.set(side * 0.22, Math.cos(a) * 0.18, Math.sin(a) * 0.18);
+          wheelGroup.add(bolt);
+        }
+        wheels.push({ pivot, group: wheelGroup, front: z < 0, side, z });
       }
     }
 
-    // Mirrors, aerials and a roof beacon.
-    for (const side of [-1, 1]) {
-      const mirrorStem = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.58), dark);
-      mirrorStem.position.set(side * 1.52, 2.9, -3.45); mirrorStem.rotation.x = -0.22; root.add(mirrorStem);
-      addBox(root, dark, [0.15, 0.36, 0.42], [side * 1.6, 2.96, -3.72]);
+    // Cab dashboard, instruments, driver seat, steering column and rotating wheel.
+    const dashboard = new THREE.Group();
+    dashboard.position.set(0, 0, 0);
+    root.add(dashboard);
+    this.addBox(dashboard, dark, [2.5, 0.24, 0.78], [0, 2.12, -3.12]);
+    this.addBox(dashboard, mat(0x303d40, 0.4, { metalness: 0.35 }), [0.9, 0.18, 0.18], [-0.62, 2.28, -3.26]);
+    const steeringPivot = new THREE.Group();
+    steeringPivot.position.set(-0.69, 2.37, -3.14);
+    dashboard.add(steeringPivot);
+    const steeringRing = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 10, 28), dark);
+    steeringPivot.add(steeringRing);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.085, 16), metal);
+    hub.rotation.x = Math.PI / 2; steeringPivot.add(hub);
+    for (let i = 0; i < 3; i++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.035, i === 0 ? 0.46 : 0.3, 0.035), metal);
+      spoke.position.y = i === 0 ? 0 : (i === 1 ? 0.105 : -0.105);
+      spoke.rotation.z = i === 0 ? 0 : (i === 1 ? -0.88 : 0.88);
+      steeringPivot.add(spoke);
     }
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.13, 12), lamp);
-    beacon.position.set(0, 3.99, -0.4); root.add(beacon);
+    // Gauge pods and a gear selector.
+    for (let i = 0; i < 3; i++) {
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.04, 24), mat(0x101b20, 0.42, { metalness: 0.25 }));
+      dial.rotation.x = Math.PI / 2; dial.position.set(0.12 + i * 0.25, 2.29, -3.38); dashboard.add(dial);
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.08, 0.018), mat(0xf6b45e, 0.38, { emissive: 0x563015 }));
+      needle.position.set(0.12 + i * 0.25, 2.31, -3.405); dashboard.add(needle);
+    }
+    const gearStick = new THREE.Group(); gearStick.position.set(0.68, 2.1, -2.82); dashboard.add(gearStick);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.38, 10), metal); stick.position.y = 0.18; gearStick.add(stick);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), dark); knob.position.y = 0.39; gearStick.add(knob);
 
-    // Cockpit details visible in the close camera.
-    addBox(root, dark, [2.1, 0.18, 0.55], [0, 2.0, -3.05]);
-    addBox(root, metal, [0.65, 0.12, 0.22], [0, 2.12, -3.2], false);
-    const steering = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.035, 8, 18), dark);
-    steering.position.set(-0.65, 2.28, -3.25); steering.rotation.y = 0.1; root.add(steering);
+    // Seats and seated passengers, initially hidden until the pickup stop.
+    const passengerGroups = [];
+    const seatMat = mat(0x303b3f, 0.88);
+    const clothing = [0x36566a, 0x7d4b37, 0x4a6950, 0x6a587b, 0x9a7845].map(c => mat(c, 0.88));
+    for (let row = 0; row < 4; row++) {
+      for (const side of [-1, 1]) {
+        const seat = new THREE.Group();
+        seat.position.set(side * 0.72, 1.52, -1.8 + row * 1.1);
+        dashboard.add(seat);
+        this.addBox(seat, seatMat, [0.52, 0.12, 0.48], [0, 0.28, 0]);
+        this.addBox(seat, seatMat, [0.52, 0.62, 0.12], [0, 0.61, 0.18]);
+        const person = new THREE.Group();
+        person.position.set(0, 0.28, -0.08);
+        const shirt = clothing[(row + (side > 0 ? 2 : 0)) % clothing.length];
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.52, 10), shirt); torso.position.y = 0.52; person.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), mat(0xc58f6e, 0.95)); head.position.y = 0.9; person.add(head);
+        for (const dx of [-0.1, 0.1]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.38, 8), dark); leg.position.set(dx, 0.16, 0.09); leg.rotation.x = Math.PI / 2.6; person.add(leg);
+        }
+        seat.add(person);
+        passengerGroups.push(seat);
+      }
+    }
+    passengerGroups.forEach(group => { group.visible = false; });
 
-    return { root, wheels, steering, beacon };
+    // Right-side folding entrance door with a visible hinge animation.
+    const doorPivots = [];
+    for (const doorSide of [-1, 1]) {
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(doorSide * 1.425, 0.96, 1.86);
+      root.add(doorPivot);
+      this.addBox(doorPivot, yellow, [0.075, 1.8, 0.82], [0, 0.96, 0]);
+      this.addBox(doorPivot, glass, [0.09, 0.7, 0.7], [doorSide * 0.01, 1.35, 0], false);
+      this.addBox(doorPivot, dark, [0.1, 0.12, 0.82], [0, 0.15, 0]);
+      doorPivots.push(doorPivot);
+    }
+
+    const mirrorPivots = [];
+    for (const side of [-1, 1]) {
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.65), dark);
+      stem.position.set(side * 1.53, 2.98, -3.45); stem.rotation.x = -0.22; root.add(stem);
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.38, 0.46), dark);
+      mirror.position.set(side * 1.61, 3.02, -3.76); root.add(mirror);
+      mirrorPivots.push(mirror);
+    }
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 14), lamp);
+    beacon.position.set(0, 4.03, -0.4); root.add(beacon);
+
+    return { root, wheels, steeringPivot, doorPivots, gearStick, passengerGroups, dashboard, beacon, rearLampMaterial: redLamp, headLampMaterial: lamp, mirrorPivots, passengerCount: 0, doorTarget: 0, doorCurrent: 0 };
   }
 
   clearRoute() {
@@ -179,25 +270,31 @@ export class MountainWorld {
         if (obj.material && !Array.isArray(obj.material)) obj.material.dispose();
       });
     }
+    this.stopGroups = { pickup: null, destination: null };
   }
 
   buildRoute(route) {
     this.clearRoute();
     const points = route.points.map(p => new THREE.Vector3(p[0], p[1], p[2]));
-    this.curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.32);
+    this.curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.26);
     this.length = this.curve.getLength();
     this.current = route;
-    this.scene.fog.color.set(route.scenery === 'snow' ? 0xb4c7c7 : 0x9eb8bb);
-    this.scene.background.set(route.scenery === 'snow' ? 0xb4c7c7 : 0x9eb8bb);
-    this.ground.material.color.set(route.scenery === 'snow' ? 0x94a8a4 : 0x667d68);
-
+    this.scene.fog.color.set(route.scenery === 'snow' ? 0xb9cbd0 : 0x9eb8bb);
+    this.scene.background.set(route.scenery === 'snow' ? 0xb9cbd0 : 0x9eb8bb);
+    this.ground.material.color.set(route.scenery === 'snow' ? 0x829694 : 0x526c58);
     this.createTerrain(route);
     this.createRoad();
-    this.createGuardrails();
+    this.createGuardrails(route);
     this.createRoadMarks();
     this.createScenery(route);
+    this.createCliffDetails(route);
     this.createDistantMountains(route);
-    this.updateBusPosition(0, 0, 0, true);
+    this.createTunnelOrBridge(route);
+    this.createBusStop(34, 'pickup', route, route.passengers || 12);
+    this.createBusStop(Math.max(0, this.length - 18), 'destination', route, route.passengers || 12);
+    this.setBusPassengers(0);
+    this.setDoorOpen(false);
+    this.updateBusPosition(0, 0, 0, 0, true);
   }
 
   basisAt(t) {
@@ -210,23 +307,23 @@ export class MountainWorld {
   }
 
   createTerrain(route) {
-    // A wide, sloping mountain surface follows the route so the road and trees
-    // sit in the landscape instead of appearing to float above a flat plane.
-    const along = 300;
-    const across = 32;
-    const halfWidth = 92;
+    const along = 330;
+    const across = 52;
+    const halfWidth = 165;
     const positions = [];
     const indices = [];
     const snow = route.scenery === 'snow';
+    const cliffSide = route.cliffSide || 1;
     for (let i = 0; i <= along; i++) {
       const t = i / along;
       const { point, right } = this.basisAt(t);
       for (let j = 0; j <= across; j++) {
         const offset = -halfWidth + (j / across) * halfWidth * 2;
-        const distance = Math.max(0, Math.abs(offset) - 5.8);
-        const slopeDrop = distance * 0.235 + Math.max(0, distance - 60) * 0.08;
-        const undulation = Math.sin(t * 34 + offset * 0.047) * 0.42 + Math.cos(t * 19 - offset * 0.075) * 0.28;
-        const y = point.y - 0.18 - slopeDrop + undulation;
+        const distance = Math.max(0, Math.abs(offset) - 6.1);
+        const isCliff = Math.sign(offset || 1) === cliffSide;
+        const slopeDrop = isCliff ? 9 + distance * 1.18 : 8 + distance * 0.2 + Math.max(0, distance - 55) * 0.09;
+        const undulation = Math.sin(t * 34 + offset * 0.047) * (isCliff ? 1.1 : 0.52) + Math.cos(t * 19 - offset * 0.075) * 0.33;
+        const y = point.y - 0.2 - slopeDrop + undulation;
         const p = point.clone().addScaledVector(right, offset);
         positions.push(p.x, y, p.z);
         if (i < along && j < across) {
@@ -238,17 +335,14 @@ export class MountainWorld {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    const terrainMat = makeMaterial(snow ? 0x849b98 : 0x526c58, 1, { side: THREE.DoubleSide });
-    const terrain = new THREE.Mesh(geo, terrainMat);
-    terrain.receiveShadow = true;
-    this.routeGroup.add(terrain);
+    geo.setIndex(indices); geo.computeVertexNormals();
+    const terrain = new THREE.Mesh(geo, mat(snow ? 0x819996 : 0x526d59, 1, { side: THREE.DoubleSide }));
+    terrain.receiveShadow = true; this.routeGroup.add(terrain);
   }
 
   createRoad() {
-    const count = 500;
-    const halfWidth = 5.7;
+    const count = 620;
+    const halfWidth = 4.95;
     const positions = [], uvs = [], indices = [];
     for (let i = 0; i <= count; i++) {
       const t = i / count;
@@ -256,214 +350,378 @@ export class MountainWorld {
       const left = point.clone().addScaledVector(right, -halfWidth);
       const rightEdge = point.clone().addScaledVector(right, halfWidth);
       positions.push(left.x, left.y + 0.06, left.z, rightEdge.x, rightEdge.y + 0.06, rightEdge.z);
-      uvs.push(0, t * 80, 1, t * 80);
-      if (i < count) {
-        const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
+      uvs.push(0, t * 90, 1, t * 90);
+      if (i < count) { const a = i * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices); geo.computeVertexNormals();
-    const asphalt = new THREE.Mesh(geo, makeMaterial(0x3d4548, 0.96, { side: THREE.DoubleSide }));
+    const asphalt = new THREE.Mesh(geo, mat(0x303a3e, 0.98, { side: THREE.DoubleSide }));
     asphalt.receiveShadow = true; this.routeGroup.add(asphalt);
 
-    // Soft gravel shoulders.
     for (const side of [-1, 1]) {
-      const shoulderPositions = [];
-      const shoulderIndices = [];
+      const shoulderPositions = [], shoulderIndices = [];
       for (let i = 0; i <= count; i++) {
         const t = i / count;
         const { point, right } = this.basisAt(t);
         const a = point.clone().addScaledVector(right, side * halfWidth);
-        const b = point.clone().addScaledVector(right, side * (halfWidth + 2.2));
-        shoulderPositions.push(a.x, a.y + 0.01, a.z, b.x, b.y - 0.04, b.z);
+        const b = point.clone().addScaledVector(right, side * (halfWidth + 2.3));
+        shoulderPositions.push(a.x, a.y + 0.02, a.z, b.x, b.y - 0.06, b.z);
         if (i < count) { const j = i * 2; shoulderIndices.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(shoulderPositions, 3));
       g.setIndex(shoulderIndices); g.computeVertexNormals();
-      const shoulder = new THREE.Mesh(g, makeMaterial(0x777b6b, 1, { side: THREE.DoubleSide }));
-      shoulder.receiveShadow = true; this.routeGroup.add(shoulder);
+      this.routeGroup.add(new THREE.Mesh(g, mat(0x777b70, 1, { side: THREE.DoubleSide })));
+    }
+    // Asphalt edge strips and subtle rough patches.
+    for (let d = 8; d < this.length; d += 44) {
+      const { point, tangent, right } = this.basisAt(d / this.length);
+      const yaw = Math.atan2(-tangent.x, -tangent.z);
+      for (const side of [-1, 1]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 18), mat(0xe0d7bd, 0.82));
+        strip.position.copy(point).addScaledVector(right, side * 4.7); strip.position.y += 0.11; strip.rotation.y = yaw;
+        this.routeGroup.add(strip);
+      }
     }
   }
 
-  createGuardrails() {
-    const samples = 200;
+  createGuardrails(route) {
+    const samples = 240;
+    const cliffSide = route.cliffSide || 1;
     for (const side of [-1, 1]) {
       const railPoints = [];
       for (let i = 0; i <= samples; i++) {
         const { point, right } = this.basisAt(i / samples);
-        railPoints.push(point.clone().addScaledVector(right, side * 5.68).add(new THREE.Vector3(0, 0.95, 0)));
+        railPoints.push(point.clone().addScaledVector(right, side * 5.08).add(new THREE.Vector3(0, 0.94, 0)));
       }
       const curve = new THREE.CatmullRomCurve3(railPoints);
-      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, samples, 0.095, 7, false), makeMaterial(0x9aaba9, 0.43, { metalness: 0.55 }));
+      const railMaterial = mat(side === cliffSide ? 0xc3c9c4 : 0x8e9b99, 0.38, { metalness: 0.62 });
+      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, samples, side === cliffSide ? 0.12 : 0.085, 8, false), railMaterial);
       rail.castShadow = true; this.routeGroup.add(rail);
-      // Guardrail posts.
-      for (let i = 4; i < samples; i += 9) {
+      for (let i = 3; i < samples; i += 7) {
         const p = railPoints[i];
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.85, 0.12), makeMaterial(0x637273, 0.7));
-        post.position.copy(p); post.position.y -= 0.45; post.castShadow = true; this.routeGroup.add(post);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.92, 0.14), mat(0x626e70, 0.62, { metalness: 0.42 }));
+        post.position.copy(p); post.position.y -= 0.48; post.castShadow = true; this.routeGroup.add(post);
+        if (i % 21 === 3) {
+          const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.23, 0.07), mat(0xffb64c, 0.4, { emissive: 0x552700, emissiveIntensity: 0.3 }));
+          reflector.position.copy(p).add(new THREE.Vector3(0, 0.18, 0)); this.routeGroup.add(reflector);
+        }
       }
     }
   }
 
   createRoadMarks() {
-    const markMat = makeMaterial(0xd9d3ba, 0.8);
-    const edgeMat = makeMaterial(0xd8d1b4, 0.85);
-    const markGeo = new THREE.BoxGeometry(0.12, 0.025, 5.3);
-    const edgeGeo = new THREE.BoxGeometry(0.12, 0.025, 1.3);
-    for (let d = 10; d < this.length - 7; d += 17) {
+    const markMat = mat(0xe0d9c5, 0.82);
+    const yellow = mat(0xd2a64e, 0.74);
+    const markGeo = new THREE.BoxGeometry(0.13, 0.026, 5.2);
+    const edgeGeo = new THREE.BoxGeometry(0.1, 0.027, 1.1);
+    for (let d = 8; d < this.length - 6; d += 16) {
       const t = d / this.length;
       const { point, tangent, right } = this.basisAt(t);
       const angle = Math.atan2(-tangent.x, -tangent.z);
       const mark = new THREE.Mesh(markGeo, markMat);
-      mark.position.copy(point).add(new THREE.Vector3(0, 0.09, 0));
-      mark.rotation.y = angle; this.routeGroup.add(mark);
+      mark.position.copy(point); mark.position.y += 0.1; mark.rotation.y = angle; this.routeGroup.add(mark);
       for (const side of [-1, 1]) {
-        const edge = new THREE.Mesh(edgeGeo, edgeMat);
-        edge.position.copy(point).addScaledVector(right, side * 5.26).add(new THREE.Vector3(0, 0.095, 0));
-        edge.rotation.y = angle; this.routeGroup.add(edge);
+        const edge = new THREE.Mesh(edgeGeo, yellow);
+        edge.position.copy(point).addScaledVector(right, side * 4.72); edge.position.y += 0.1; edge.rotation.y = angle; this.routeGroup.add(edge);
       }
     }
   }
 
   createTree(x, y, z, scale, random, snow = false) {
     const group = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 2.0 * scale, 7), makeMaterial(0x554536));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * scale, 0.25 * scale, 2 * scale, 7), mat(0x554536));
     trunk.position.y = scale; trunk.castShadow = true; group.add(trunk);
-    const leafColor = snow ? (random() > .5 ? 0x536e70 : 0x6a8583) : (random() > .5 ? 0x24483a : 0x315747);
-    const leavesMat = makeMaterial(leafColor, 0.95);
-    for (let i = 0; i < 3; i++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.28 - i * .23) * scale, 2.7 * scale, 8), leavesMat);
-      cone.position.y = (2.1 + i * 1.12) * scale;
-      cone.castShadow = true; group.add(cone);
+    const leaves = mat(snow ? (random() > .5 ? 0x587270 : 0x718a87) : (random() > .5 ? 0x24483a : 0x315747), 0.96);
+    for (let i = 0; i < 4; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.28 - i * .2) * scale, 2.5 * scale, 8), leaves);
+      cone.position.y = (2.05 + i * 0.9) * scale; cone.castShadow = false; group.add(cone);
     }
     group.position.set(x, y, z); group.rotation.y = random() * Math.PI; this.routeGroup.add(group);
   }
 
   createRock(x, y, z, scale, random, snow = false) {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 0), makeMaterial(snow ? 0x8d9c9b : 0x727c72, 1));
-    rock.position.set(x, y + scale * 0.48, z);
-    rock.rotation.set(random(), random(), random());
-    rock.scale.set(1.2, 0.7 + random() * .5, 0.85);
-    rock.castShadow = true; this.routeGroup.add(rock);
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 0), mat(snow ? 0x8f9e9c : 0x68776e, 1));
+    rock.position.set(x, y + scale * 0.42, z);
+    rock.rotation.set(random() * 2, random() * 2, random() * 2);
+    rock.scale.set(1.2, 0.7 + random() * 0.6, 0.85);
+    rock.castShadow = false; this.routeGroup.add(rock);
   }
 
   createScenery(route) {
     const random = seeded(route.id * 341);
     const snow = route.scenery === 'snow';
-    for (let i = 0; i < 130; i++) {
-      const t = 0.015 + random() * 0.97;
+    for (let i = 0; i < 205; i++) {
+      const t = 0.012 + random() * 0.976;
       const { point, right } = this.basisAt(t);
       const side = random() > .5 ? 1 : -1;
-      const distance = 10 + random() * 30;
+      const distance = 10 + random() * (side === (route.cliffSide || 1) ? 58 : 38);
       const p = point.clone().addScaledVector(right, side * distance);
-      const surfaceY = point.y - 0.18 - Math.max(0, distance - 5.8) * 0.235 - Math.max(0, distance - 65) * 0.08;
-      if (random() > (snow ? 0.74 : 0.2)) {
-        this.createRock(p.x, surfaceY, p.z, 1 + random() * 3.5, random, snow);
-      } else {
-        const scale = 0.65 + random() * 1.25;
-        this.createTree(p.x, surfaceY, p.z, scale, random, snow);
+      const isDrop = side === (route.cliffSide || 1);
+      const surfaceY = point.y - (isDrop ? 12 + distance * 1.15 : 8 + distance * 0.2);
+      if (random() > (snow ? 0.67 : 0.29)) this.createRock(p.x, surfaceY, p.z, 1.1 + random() * 4.2, random, snow);
+      else this.createTree(p.x, surfaceY, p.z, 0.65 + random() * 1.35, random, snow);
+    }
+    // Route-side warning signs and delineators.
+    for (let d = 50; d < this.length - 36; d += 95) {
+      const { point, right, tangent } = this.basisAt(d / this.length);
+      const side = -((route.cliffSide || 1));
+      const p = point.clone().addScaledVector(right, side * 8.1);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.85, 8), mat(0x515e5c));
+      post.position.copy(p); post.position.y += 0.7; this.routeGroup.add(post);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.78, 0.14), mat(0xe6e1d1, 0.75));
+      board.position.copy(p); board.position.y += 1.65; board.rotation.y = Math.atan2(-tangent.x, -tangent.z); this.routeGroup.add(board);
+      const warning = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 0.16), mat(0xc94b36, 0.7));
+      warning.position.copy(board.position); warning.position.y += 0.1; warning.rotation.y = board.rotation.y; this.routeGroup.add(warning);
+      const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.09), mat(0xffcb63, 0.5, { emissive: 0x4b2500, emissiveIntensity: 0.25 }));
+      reflector.position.copy(p); reflector.position.y += 0.35; this.routeGroup.add(reflector);
+    }
+  }
+
+  createCliffDetails(route) {
+    const random = seeded(route.id * 911 + 87);
+    const cliffSide = route.cliffSide || 1;
+    const rockColors = route.scenery === 'snow' ? [0x839593, 0x9bacaa, 0x6f8584] : [0x626f66, 0x7b8778, 0x4d5e57];
+    for (let d = 18; d < this.length; d += 17 + random() * 11) {
+      const t = clamp(d / this.length, 0, 1);
+      const { point, right } = this.basisAt(t);
+      const dropOffset = 18 + random() * 42;
+      const p = point.clone().addScaledVector(right, cliffSide * dropOffset);
+      const fall = 48 + random() * 135;
+      const size = 8 + random() * 17;
+      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 1), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
+      boulder.position.set(p.x, point.y - fall, p.z);
+      boulder.scale.set(1.25, 0.75 + random() * 0.65, 1.1);
+      boulder.rotation.set(random() * 2, random() * 2, random() * 2); boulder.castShadow = false; this.routeGroup.add(boulder);
+      if (d % 2 < 0.7) {
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(7 + random() * 8, 32 + random() * 48, 6), mat(rockColors[0], 1));
+        spire.position.set(p.x + random() * 16, point.y - 60 - random() * 70, p.z + random() * 16);
+        spire.rotation.z = (random() - 0.5) * 0.28; spire.castShadow = true; this.routeGroup.add(spire);
       }
     }
-
-    // Small route markers on the shoulder.
-    const signMat = makeMaterial(0xe3dfcd, 0.65);
-    const postMat = makeMaterial(0x4f5c5b);
-    for (let d = 70; d < this.length - 40; d += 155) {
-      const { point, right } = this.basisAt(d / this.length);
-      const side = d % 2 ? 1 : -1;
-      const signPos = point.clone().addScaledVector(right, side * 7.8);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.8, 8), postMat);
-      post.position.copy(signPos); post.position.y += 0.6; this.routeGroup.add(post);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.12), signMat);
-      board.position.copy(signPos); board.position.y += 1.55; board.rotation.y = Math.atan2(-right.x * side, -right.z * side); this.routeGroup.add(board);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.055, 0.135), makeMaterial(0x3a5b59));
-      stripe.position.copy(board.position); stripe.position.y += 0.12; stripe.rotation.y = board.rotation.y; this.routeGroup.add(stripe);
+    // Jagged near-side rock wall on the uphill side makes the road feel cut into a mountain.
+    const wallSide = -cliffSide;
+    for (let d = 10; d < this.length - 8; d += 22) {
+      const { point, right, tangent } = this.basisAt(d / this.length);
+      const p = point.clone().addScaledVector(right, wallSide * (8.3 + random() * 2.4));
+      const size = 3.5 + random() * 5.5;
+      const face = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 1), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
+      face.position.set(p.x, point.y + size * 0.1, p.z); face.scale.set(0.75, 1.3 + random() * 0.6, 1.9);
+      face.rotation.y = Math.atan2(-tangent.x, -tangent.z); face.castShadow = true; this.routeGroup.add(face);
+      if (route.scenery === 'snow' && random() > 0.35) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(size * 1.1, 0.32, size * 0.35), mat(0xe0e9e5, 0.95));
+        cap.position.set(p.x, point.y + size * 1.1, p.z); cap.rotation.y = face.rotation.y; this.routeGroup.add(cap);
+      }
     }
+  }
+
+  createTunnelOrBridge(route) {
+    const random = seeded(route.id * 131 + 19);
+    // One dramatic rock gallery on the hardest routes.
+    if (route.id >= 4) {
+      const t = 0.57;
+      const { point, right, tangent } = this.basisAt(t);
+      const yaw = Math.atan2(-tangent.x, -tangent.z);
+      const tunnel = new THREE.Group();
+      tunnel.position.copy(point); tunnel.position.y += 0.1; tunnel.rotation.y = yaw;
+      const stone = mat(0x5b6868, 1);
+      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [-5.45, 2.55, 0]);
+      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [5.45, 2.55, 0]);
+      const archPoints = [];
+      for (let i = 0; i <= 20; i++) {
+        const a = Math.PI - (i / 20) * Math.PI;
+        archPoints.push(new THREE.Vector3(Math.cos(a) * 5.6, 4.4 + Math.sin(a) * 1.6, 0));
+      }
+      const archCurve = new THREE.CatmullRomCurve3(archPoints);
+      tunnel.add(new THREE.Mesh(new THREE.TubeGeometry(archCurve, 28, 0.85, 8, false), stone));
+      this.routeGroup.add(tunnel);
+      for (const side of [-1, 1]) {
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.45), mat(0xffd18a, 0.35, { emissive: 0xffb45c, emissiveIntensity: 1.5 }));
+        lamp.position.copy(point).addScaledVector(right, side * 4.8); lamp.position.y += 4.1; this.routeGroup.add(lamp);
+      }
+    }
+    // A deep ravine bridge with truss supports on the most difficult pass.
+    if (route.id === 3 || route.id === 5) {
+      const t = route.id === 3 ? 0.47 : 0.61;
+      const { point, right, tangent } = this.basisAt(t);
+      const bridge = new THREE.Group(); bridge.position.copy(point); bridge.rotation.y = Math.atan2(-tangent.x, -tangent.z);
+      const steel = mat(0x515d61, 0.55, { metalness: 0.62 });
+      const deck = this.addBox(bridge, mat(0x394347, 0.97), [11.8, 0.22, 74], [0, -0.16, 0]);
+      deck.receiveShadow = true;
+      for (const side of [-1, 1]) {
+        this.addBox(bridge, steel, [0.18, 1.4, 74], [side * 5.7, 0.72, 0]);
+        for (let z = -34; z <= 34; z += 8) {
+          this.addBox(bridge, steel, [0.18, 1.25, 0.18], [side * 5.7, 0.68, z]);
+          const diagonal = this.addBox(bridge, steel, [0.12, 1.35, 0.12], [side * 5.7, 0.7, z + 4]); diagonal.rotation.x = side * 0.6;
+        }
+      }
+      for (const z of [-25, 0, 25]) this.addBox(bridge, steel, [11, 0.24, 0.28], [0, -1.0, z]);
+      this.routeGroup.add(bridge);
+    }
+  }
+
+  createHuman(parent, x, y, z, color = 0x3c6171, scale = 1) {
+    const person = new THREE.Group();
+    person.position.set(x, y, z); person.scale.setScalar(scale);
+    const shirt = mat(color, 0.9);
+    const skin = mat(0xc58f70, 0.95);
+    const pants = mat(0x273b4a, 0.96);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.23, 0.68, 9), shirt); torso.position.y = 1.02; person.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), skin); head.position.y = 1.49; person.add(head);
+    for (const dx of [-0.105, 0.105]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.62, 8), pants); leg.position.set(dx, 0.32, 0); person.add(leg);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.54, 8), shirt); arm.position.set(dx * 2.2, 1.02, 0.02); arm.rotation.z = dx < 0 ? -0.18 : 0.18; person.add(arm);
+    }
+    parent.add(person);
+    return person;
+  }
+
+  createBusStop(distance, type, route, passengerCount = 12) {
+    const t = clamp(distance / this.length, 0, 1);
+    const { point, right, tangent } = this.basisAt(t);
+    const insideSide = -(route.cliffSide || 1);
+    const group = new THREE.Group();
+    group.position.copy(point).addScaledVector(right, insideSide * 9.6);
+    group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
+    const concrete = mat(0xaaa99a, 0.95);
+    const steel = mat(0x3f5054, 0.58, { metalness: 0.38 });
+    const roof = mat(type === 'destination' ? 0x343f43 : 0x55676a, 0.78);
+    this.addBox(group, concrete, [8.6, 0.22, 13], [0, -0.02, 0]);
+    for (const x of [-3.35, 3.35]) {
+      this.addBox(group, steel, [0.17, 2.9, 0.17], [x, 1.45, -1.0]);
+      this.addBox(group, steel, [0.17, 2.9, 0.17], [x, 1.45, 4.8]);
+    }
+    this.addBox(group, roof, [7.2, 0.26, 7.2], [0, 3.05, 1.8]);
+    this.addBox(group, mat(0x304348, 0.4, { metalness: 0.2 }), [6.4, 1.55, 0.09], [0, 1.63, -1.0]);
+    this.addBox(group, steel, [4.1, 0.22, 0.75], [0, 0.52, 2.3]);
+    this.addBox(group, mat(0xd2a44d, 0.6), [0.18, 1.75, 0.18], [4.8, 0.87, -4.7]);
+    this.addBox(group, mat(0xe2e1d4, 0.8), [1.55, 1.0, 0.14], [4.8, 2.16, -4.7]);
+    this.addBox(group, mat(0xc34c36, 0.72), [0.92, 0.12, 0.17], [4.8, 2.32, -4.78]);
+    if (type === 'destination') {
+      this.addBox(group, mat(0x7c8984, 0.86), [5.8, 2.1, 3.3], [0, 1.05, 6.5]);
+      this.addBox(group, mat(0x33474b, 0.42), [3.6, 1.15, 0.08], [0, 1.44, 4.82]);
+      this.addBox(group, mat(0xd9b46b, 0.7), [2.0, 0.14, 0.08], [0, 2.05, 4.77]);
+    }
+    const people = new THREE.Group(); group.add(people);
+    const colors = [0x36566c, 0x8a583e, 0x4e7258, 0x6c5a80, 0x9b7a3d, 0x52636c];
+    if (type === 'pickup') {
+      const visible = Math.min(7, Math.max(4, Math.ceil(passengerCount / 4)));
+      for (let i = 0; i < visible; i++) this.createHuman(people, -2.5 + (i % 4) * 1.45, 0.12, -2.7 + Math.floor(i / 4) * 2.2, colors[i % colors.length], 0.86);
+    } else {
+      for (let i = 0; i < 6; i++) this.createHuman(people, -2.9 + (i % 3) * 2.6, 0.12, -1.6 + Math.floor(i / 3) * 2.0, colors[(i + 2) % colors.length], 0.86);
+      people.visible = false;
+    }
+    group.userData.people = people;
+    this.routeGroup.add(group);
+    this.stopGroups[type] = group;
   }
 
   createDistantMountains(route) {
     const random = seeded(route.id * 725 + 12);
     const snow = route.scenery === 'snow';
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      const radius = 350 + random() * 100;
-      const h = 70 + random() * 115;
-      const geo = new THREE.ConeGeometry(60 + random() * 40, h, 5 + Math.floor(random() * 3));
-      const mountain = new THREE.Mesh(geo, makeMaterial(snow ? 0x9caead : 0x657d78, 1));
-      mountain.position.set(Math.cos(angle) * radius, h * 0.32 - 4, -280 + Math.sin(angle) * radius);
+    for (let i = 0; i < 22; i++) {
+      const angle = (i / 22) * Math.PI * 2;
+      const radius = 390 + random() * 170;
+      const h = 75 + random() * 140;
+      const geo = new THREE.ConeGeometry(60 + random() * 50, h, 5 + Math.floor(random() * 4));
+      const mountain = new THREE.Mesh(geo, mat(snow ? 0x9eaeac : 0x657d78, 1));
+      mountain.position.set(Math.cos(angle) * radius, h * 0.32 - 24, -300 + Math.sin(angle) * radius);
       mountain.rotation.y = random() * Math.PI; this.routeGroup.add(mountain);
       if (snow) {
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(25 + random() * 22, h * .38, 5), makeMaterial(0xdce5df, 0.98));
-        cap.position.set(mountain.position.x, mountain.position.y + h * .31, mountain.position.z);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(27 + random() * 25, h * 0.38, 6), mat(0xe0e8e4, 0.98));
+        cap.position.set(mountain.position.x, mountain.position.y + h * 0.31, mountain.position.z);
         cap.rotation.y = mountain.rotation.y; this.routeGroup.add(cap);
       }
     }
   }
 
-  updateBusPosition(distance, lateral = 0, speed = 0, snapCamera = false) {
+  setBusPassengers(count) {
+    this.bus.passengerCount = Math.max(0, count | 0);
+    this.bus.passengerGroups.forEach((group, index) => { group.visible = index < Math.min(8, this.bus.passengerCount); });
+  }
+
+  setPickupPassengersVisible(visible) {
+    if (this.stopGroups.pickup?.userData.people) this.stopGroups.pickup.userData.people.visible = Boolean(visible);
+  }
+
+  setTerminalPassengersVisible(visible) {
+    if (this.stopGroups.destination?.userData.people) this.stopGroups.destination.userData.people.visible = Boolean(visible);
+  }
+
+  setDoorOpen(open) {
+    this.bus.doorTarget = open ? 1 : 0;
+  }
+
+  setGearMode(mode) {
+    if (this.bus.gearStick) this.bus.gearStick.rotation.z = mode === 'R' ? 0.48 : 0;
+  }
+
+  setBrakeLights(active) {
+    this.bus.rearLampMaterial.emissiveIntensity = active ? 2.2 : 0.4;
+    this.bus.rearLampMaterial.color.set(active ? 0xff4031 : 0xf13e30);
+  }
+
+  updateBusPosition(distance, lateral = 0, speed = 0, steering = 0, snapCamera = false) {
     if (!this.curve) return null;
     const t = clamp(distance / this.length, 0, 1);
     const { point, tangent, right } = this.basisAt(t);
     const busPos = point.clone().addScaledVector(right, lateral);
-    busPos.y += 0.08;
+    busPos.y += 0.12 + Math.sin(Math.abs(distance) * 0.35) * Math.min(Math.abs(speed) * 0.0015, 0.035);
     const yaw = Math.atan2(-tangent.x, -tangent.z);
     const pitch = Math.asin(clamp(tangent.y, -0.8, 0.8));
     this.bus.root.position.copy(busPos);
-    this.bus.root.rotation.set(pitch, yaw, 0, 'YXZ');
-    this.bus.root.rotation.z += clamp(-lateral * 0.012, -0.08, 0.08);
+    const steeringYaw = steering * Math.sign(speed) * clamp(Math.abs(speed) * 0.015, 0, 0.18);
+    this.bus.root.rotation.set(pitch, yaw + steeringYaw, clamp(-steering * Math.abs(speed) * 0.002, -0.075, 0.075), 'YXZ');
     for (const wheel of this.bus.wheels) {
-      wheel.group.rotation.x += speed * 0.035;
-      if (wheel.front) wheel.group.rotation.y = clamp(lateral * -0.03, -0.28, 0.28);
+      wheel.group.rotation.x = distance / 0.59;
+      if (wheel.front) wheel.pivot.rotation.y = steering * (wheel.side > 0 ? 1 : 1);
     }
-    if (this.bus.steering) this.bus.steering.rotation.z = -clamp(lateral * .08, -.4, .4);
+    this.bus.steeringPivot.rotation.z = -steering * 1.65;
+    this.bus.doorCurrent += (this.bus.doorTarget - this.bus.doorCurrent) * 0.12;
+    this.bus.doorPivots.forEach((door, index) => { door.rotation.y = this.bus.doorCurrent * (index === 0 ? 0.95 : -0.95); });
     this._lastBusInfo = { point, tangent, right, busPos, t };
     if (snapCamera) {
       this.camera.position.copy(busPos).addScaledVector(tangent, -15).add(new THREE.Vector3(0, 9, 0));
       this.camera.lookAt(busPos.clone().add(new THREE.Vector3(0, 2, 0)));
-      this.cameraTarget.copy(busPos);
-      this.cameraPosition.copy(this.camera.position);
+      this.cameraTarget.copy(busPos); this.cameraPosition.copy(this.camera.position);
     }
     return { height: point.y, slope: tangent.y, t, tangent };
   }
 
-  setCameraMode(mode) {
-    this.cameraMode = mode % 2;
-  }
+  setCameraMode(mode) { this.cameraMode = mode % 2; }
 
   updateCamera(delta, speed = 0) {
     if (!this._lastBusInfo) return;
     const { busPos, tangent, right } = this._lastBusInfo;
     const dt = Math.min(delta, 0.05);
     if (this.cameraMode === 1) {
-      const desired = busPos.clone().addScaledVector(tangent, 0.12).add(new THREE.Vector3(0, 3.0, 0)).addScaledVector(right, -0.1);
-      const look = busPos.clone().addScaledVector(tangent, 35).add(new THREE.Vector3(0, 1.2, 0));
-      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 8));
+      const desired = busPos.clone().addScaledVector(tangent, 1.35).add(new THREE.Vector3(0, 2.58, 0)).addScaledVector(right, -0.52);
+      const look = busPos.clone().addScaledVector(tangent, 42).add(new THREE.Vector3(0, 2.2, 0));
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 10));
       this.camera.lookAt(look);
     } else {
-      const behind = 12.5 + Math.min(speed * 0.11, 4.2);
-      const height = 6.0 + Math.min(speed * 0.03, 1.0);
-      const desired = busPos.clone().addScaledVector(tangent, -behind).add(new THREE.Vector3(0, height, 0));
-      const look = busPos.clone().addScaledVector(tangent, 8).add(new THREE.Vector3(0, 2.2, 0));
-      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 3.4));
+      const behind = 14 + Math.min(Math.abs(speed) * 0.12, 5.2);
+      const direction = speed < -0.3 ? 1 : -1;
+      const desired = busPos.clone().addScaledVector(tangent, direction * behind).add(new THREE.Vector3(0, 6.4 + Math.min(Math.abs(speed) * 0.03, 1.2), 0));
+      const look = busPos.clone().addScaledVector(tangent, speed < -0.3 ? -7 : 9).add(new THREE.Vector3(0, 2.1, 0));
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 3.6));
       this.camera.lookAt(look);
     }
   }
 
-  render(delta, distance, lateral, speed) {
-    this.updateBusPosition(distance, lateral, speed, false);
+  render(delta, distance, lateral, speed, steering = 0) {
+    this.updateBusPosition(distance, lateral, speed, steering, false);
     this.updateCamera(delta, speed);
     this.renderer.render(this.scene, this.camera);
   }
 
   renderMenu(time) {
     if (this.curve) {
-      this.updateBusPosition(Math.min(22 + Math.sin(time * .00025) * 2, this.length * .06), 0, 0, false);
+      this.updateBusPosition(Math.min(22 + Math.sin(time * 0.00025) * 2, this.length * 0.06), 0, 0, Math.sin(time * 0.0007) * 0.12, false);
       const info = this._lastBusInfo;
-      const desired = info.busPos.clone().add(new THREE.Vector3(27, 11, 29));
+      const desired = info.busPos.clone().add(new THREE.Vector3(29, 13, 34));
       this.camera.position.lerp(desired, 0.012);
       this.camera.lookAt(info.busPos.clone().add(new THREE.Vector3(0, 2, 0)));
     }
