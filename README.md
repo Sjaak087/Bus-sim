@@ -26,7 +26,7 @@ Then open `http://localhost:8000`.
 
 ## Publish on GitHub Pages
 
-1. Open the ZIP and upload **the files and folders inside it** directly to the root of your GitHub repository. `index.html` must sit next to `styles.css`, and the `js` folder must be next to `index.html`. Do not upload an extra enclosing project folder.
+1. Open the ZIP and upload **the files and folders inside it** directly to the root of your GitHub repository. `index.html`, `styles.css`, `game.js`, `world.js` and `routes.js` must all sit directly in the repository root. The `js/` folder is also included as a compatibility copy. Do not upload an extra enclosing project folder.
 2. Open **Settings → Pages** in the repository.
 3. Set the source to **Deploy from a branch**, select your main branch and `/ (root)`, then save.
 4. Open the published Pages URL.
