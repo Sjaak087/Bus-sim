@@ -10,7 +10,7 @@ export const ROUTES = [
     scenery: 'pine', color: 0x6d8e82, checkpoint: 'RIDGE LOOKOUT'
   },
   {
-    id: 3, name: 'EAGLE'S SWITCHBACK', subtitle: 'Tight hairpins. Watch your brake temperature.', destination: 'EAGLE'S NEST', distance: 890, difficulty: 'HARD', time: '7–9 MIN', reward: 360,
+    id: 3, name: "EAGLE'S SWITCHBACK", subtitle: 'Tight hairpins. Watch your brake temperature.', destination: "EAGLE'S NEST", distance: 890, difficulty: 'HARD', time: '7–9 MIN', reward: 360,
     points: [[0,2,0],[28,8,-85],[40,14,-170],[4,20,-255],[-34,28,-340],[-43,36,-430],[-2,45,-515],[39,53,-610],[17,63,-700],[-20,71,-800],[-3,78,-890]],
     scenery: 'rock', color: 0x7b8d85, checkpoint: "EAGLE'S NEST"
   },

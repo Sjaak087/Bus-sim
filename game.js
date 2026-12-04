@@ -147,7 +147,7 @@ function startRoute(id) {
   $('top-career-label').textContent = `ROUTE ${String(route.id).padStart(2, '0')}`;
   if (audio.context && audio.context.state === 'suspended') audio.context.resume().catch(() => {});
   toast('ROUTE STARTED — KEEP AN EYE ON YOUR TEMPERATURES');
-  updateHud(0, 0, 0);
+  updateHud();
 }
 
 function currentInputs() {
@@ -251,14 +251,16 @@ function updatePhysics(dt) {
   if (state.distance >= world.length - 1) finishRoute();
 }
 
-function updateHud(delta, rpm, gear) {
+function updateHud() {
   const route = state.currentRoute;
   if (!route) return;
   const progress = clamp(state.distance / world.length, 0, 1);
   const speedKmh = Math.round(state.speed * 3.6);
-  const rpmValue = Math.round(rpm ?? (700 + state.speed * 120));
+  const throttle = currentInputs().throttle;
+  const rpmValue = Math.round(700 + state.speed * 110 + throttle * 650 + Math.max(0, world.basisAt(progress).tangent.y) * 450);
+  const gearValue = speedKmh < 3 ? 'N' : String(clamp(Math.floor(speedKmh / 15) + 1, 1, 6));
   $('speed-value').textContent = speedKmh;
-  $('gear-value').textContent = gear ?? (speedKmh < 2 ? 'N' : String(clamp(Math.floor(speedKmh / 17) + 1, 1, 6)));
+  $('gear-value').textContent = gearValue;
   $('rpm-value').textContent = rpmValue.toLocaleString('en-US');
   $('rpm-bar').style.width = `${clamp((rpmValue - 700) / 3100 * 100, 4, 100)}%`;
   $('hud-progress-label').textContent = `${Math.round(progress * 100)}%`;
@@ -290,14 +292,6 @@ function updateHud(delta, rpm, gear) {
   const lights = document.querySelectorAll('.drive-lights i');
   const load = state.speed / 25.5;
   lights.forEach((light, i) => light.classList.toggle('active', load >= (i + 1) / 3 || (!state.engineRunning && i === 0)));
-  const throttle = currentInputs().throttle;
-  const rpm = 700 + state.speed * 110 + throttle * 650 + Math.max(0, world.basisAt(progress).tangent.y) * 450;
-  const gears = speedKmh < 3 ? 'N' : String(clamp(Math.floor(speedKmh / 15) + 1, 1, 6));
-  if (rpm !== undefined) {
-    $('rpm-value').textContent = Math.round(rpm).toLocaleString('en-US');
-    $('rpm-bar').style.width = `${clamp((rpm - 700) / 3100 * 100, 4, 100)}%`;
-    $('gear-value').textContent = gears;
-  }
   // Checkpoint label changes as the coach climbs.
   const checkpoint = progress < .33 ? 'LOWER PASS' : progress < .72 ? route.checkpoint : route.destination;
   $('hud-checkpoint').textContent = checkpoint;
@@ -448,7 +442,7 @@ function frame(now) {
     updatePhysics(dt);
     if (state.mode === 'driving') {
       world.render(dt, state.distance, state.lateral, state.speed);
-      updateHud(dt);
+      updateHud();
     }
   } else if (state.mode === 'paused') {
     // Freeze the bus in place while the pause overlay is open.

@@ -1,37 +1,28 @@
 # Mountain Bus Career
 
-An original, browser-based 3D uphill bus driving career game. It is designed to be hosted as a static site on GitHub Pages.
+An original browser-based 3D uphill bus driving career game for GitHub Pages.
 
 ## Features
 
-- Fully 3D mountain roads, a procedural bus model, roadside scenery, lighting and a chase/cockpit camera.
+- 3D mountain roads, a procedural bus, roadside scenery, lighting and chase/cockpit cameras.
 - Five career routes that unlock as you complete earlier climbs.
 - Live brake and engine temperatures.
-- Brake fade and brake failure after sustained overheating; brakes cool when you release them.
+- Brake fade and temporary brake failure after sustained overheating; brakes cool when released.
 - Engine protection shutdown when the engine overheats; it can restart after cooling.
-- Automatic gears, speed and RPM display, route progress, checkpoints and career credits.
-- Keyboard, mouse UI and mobile touch controls.
-- Career progress saved locally in the player's browser using `localStorage`.
+- Speed, RPM, gears, route progress, checkpoints and career credits.
+- Keyboard and mobile touch controls.
+- Career progress saved in the player's browser using `localStorage`.
 - No Firebase, accounts, server or build step.
-
-## Run locally
-
-Because the game uses JavaScript modules, serve this folder over HTTP instead of opening `index.html` directly. For example:
-
-```bash
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000`.
 
 ## Publish on GitHub Pages
 
-1. Open the ZIP and upload **the files and folders inside it** directly to the root of your GitHub repository. `index.html`, `styles.css`, `game.js`, `world.js` and `routes.js` must all sit directly in the repository root. The `js/` folder is also included as a compatibility copy. Do not upload an extra enclosing project folder.
-2. Open **Settings → Pages** in the repository.
-3. Set the source to **Deploy from a branch**, select your main branch and `/ (root)`, then save.
-4. Open the published Pages URL.
+1. Extract this ZIP.
+2. Upload **the contents** directly into the root of your GitHub repository. `index.html`, `styles.css`, `game.js`, `world.js` and `routes.js` must be next to each other in the repository root. Do not upload an extra enclosing folder.
+3. In the repository, open **Settings → Pages**.
+4. Select **Deploy from a branch**, choose your main branch and `/ (root)`, then save.
+5. Open the published Pages URL and hard-refresh once (`Ctrl + Shift + R`).
 
-The 3D engine is loaded from the Three.js CDN, so players need an internet connection when the game starts. No Firebase SDK or Firebase configuration is used. Player progress is stored only in their own browser and does not sync between devices.
+The game uses the Three.js module from jsDelivr (`three@0.170.0`), so the browser needs an internet connection to load the 3D engine. Firebase is not used. Save data stays in that browser and does not sync between devices.
 
 ## Controls
 
@@ -47,4 +38,13 @@ The 3D engine is loaded from the Three.js CDN, so players need an internet conne
 
 ## Temperature systems
 
-The temperature model is a gameplay system tuned for playability, not a real vehicle maintenance guide. Repeated braking raises brake temperature. Heat causes brake fade and eventually a temporary brake failure. Releasing the brake allows the system to cool. Uphill engine load also raises engine temperature; at the protection threshold the engine shuts down and restarts after it cools.
+Repeated braking raises brake temperature. Heat causes brake fade and can cause a temporary brake failure. Releasing the brake allows the brakes to cool. Uphill engine load raises engine temperature; at the protection threshold the engine shuts down and restarts after it cools.
+
+## Project layout
+
+- `index.html` — page and UI
+- `styles.css` — styling
+- `game.js` — game logic (main entry point)
+- `world.js` — Three.js world and bus model
+- `routes.js` — career route definitions
+- `js/` — matching copies for older links that use the `js/` paths
