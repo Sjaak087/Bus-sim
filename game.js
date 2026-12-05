@@ -210,7 +210,7 @@ function updateTemperatures(dt, input, movingSpeed) {
   // Brake friction only creates heat while the bus is actually moving. Holding a pedal at a standstill cannot cook the brakes.
   const brakePressure = Math.max(input.brake, input.handbrake * 0.92);
   const frictionSpeed = Math.max(0, Math.abs(movingSpeed) - 0.35);
-  const brakeHeat = brakePressure * frictionSpeed * (0.45 + frictionSpeed * 0.028) * 2.0;
+  const brakeHeat = brakePressure * frictionSpeed * (0.45 + frictionSpeed * 0.028) * 4.0;
   const brakeCooling = Math.abs(movingSpeed) > 0.5 ? 1.7 + Math.abs(movingSpeed) * 0.13 : 4.4;
   state.brakeTemp = clamp(state.brakeTemp + (brakeHeat - brakeCooling) * dt, 30, 290);
   state.peakBrake = Math.max(state.peakBrake, state.brakeTemp);
