@@ -36,3 +36,6 @@
 #failed-screen{z-index:16;background:rgba(4,10,14,.62);backdrop-filter:blur(7px)}
 .result-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:600px){.result-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 25-stage career list and terrain labels */
+.route-meta{flex-wrap:wrap;row-gap:5px}.route-meta span:last-child{color:#efbd76}.career-content{align-items:start}.route-list{min-width:0}.route-card{min-width:0}.route-copy p{max-width:740px}@media(max-width:600px){.route-meta{gap:5px 8px}.route-meta span{white-space:normal}.route-card{grid-template-columns:52px minmax(0,1fr) 68px}.route-copy h3{line-height:1}.route-action button{max-width:68px;white-space:normal}}

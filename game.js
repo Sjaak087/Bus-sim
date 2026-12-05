@@ -3,7 +3,8 @@ import { ROUTES } from './routes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const STORAGE_KEY = 'mountainBusCareer_v2';
+const STORAGE_KEY = 'mountainBusCareer_v3';
+const LEGACY_STORAGE_KEY = 'mountainBusCareer_v2';
 
 const state = {
   mode: 'menu', currentRoute: null,
@@ -20,8 +21,8 @@ const state = {
 
 function loadSave() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (Array.isArray(saved.completed)) state.completed = saved.completed.filter(id => Number.isInteger(id) && id >= 1 && id <= 5);
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || '{}');
+    if (Array.isArray(saved.completed)) state.completed = saved.completed.filter(id => Number.isInteger(id) && id >= 1 && id <= 25);
     if (Number.isFinite(saved.credits)) state.credits = Math.max(0, Math.floor(saved.credits));
   } catch (error) { console.info('Career save unavailable; starting a new career.', error); }
 }
@@ -60,9 +61,9 @@ function updateCareerUI() {
     card.className = `route-card ${unlocked ? 'available' : 'locked'}`;
     card.innerHTML = `
       <div class="route-thumb"><span class="route-number">${String(route.id).padStart(2, '0')}</span><i class="thumb-road"></i></div>
-      <div class="route-copy"><div class="route-kicker">${done ? '✓ ROUTE COMPLETED' : `ROUTE ${String(route.id).padStart(2, '0')} · ${route.difficulty}`}</div>
+      <div class="route-copy"><div class="route-kicker">${done ? '✓ ROUTE COMPLETED' : `LEVEL ${String(route.id).padStart(2, '0')} / 25 · ${route.difficulty}`}</div>
       <h3>${route.name}</h3><p>${route.subtitle}</p>
-      <div class="route-meta"><span>↗ ${route.distance} M</span><span>♙ ${route.passengers} PASSENGERS</span><span>◆ ${route.reward} CREDITS</span></div></div>
+      <div class="route-meta"><span>↗ ${route.distance} M</span><span>♙ ${route.passengers} PASSENGERS</span><span>◆ ${route.reward} CREDITS</span><span>▰ ${route.shortTag}</span></div></div>
       <div class="route-action"><button ${unlocked ? '' : 'disabled'}>${done ? 'DRIVE AGAIN' : unlocked ? 'SELECT ROUTE' : 'LOCKED'}</button><span class="route-state">${done ? 'BEST RUN SAVED' : unlocked ? 'AVAILABLE' : `COMPLETE ROUTE ${route.id - 1}`}</span></div>`;
     const button = card.querySelector('button');
     if (unlocked) button.addEventListener('click', () => startRoute(route.id));
@@ -93,7 +94,7 @@ function startRoute(id) {
   world.setCameraMode(0); world.setBusPassengers(0); world.setPickupPassengersVisible(true); world.setTerminalPassengersVisible(false); world.setDoorOpen(false); world.setGearMode('D');
   world.updateBusPosition(0, 0, 0, 0, true);
   $('hud-route-number').textContent = String(route.id).padStart(2, '0');
-  $('hud-route-name').textContent = route.name; $('hud-destination').textContent = `DESTINATION · ${route.destination}`;
+  $('hud-route-name').textContent = `${route.name} · ${route.surfaceLabel}`; $('hud-destination').textContent = `DESTINATION · ${route.destination}`;
   $('hud-checkpoint').textContent = 'PASSENGER PICKUP'; $('hud-distance').textContent = String(route.distance);
   $('brake-warning').textContent = 'BRAKE TEMPERATURE HIGH'; $('engine-warning').textContent = 'ENGINE TEMPERATURE HIGH';
   $('brake-card').className = 'temp-card brake-card'; $('engine-card').className = 'temp-card engine-card';
@@ -255,12 +256,14 @@ function updatePhysics(dt) {
   const targetSteer = steerInput * 0.52;
   state.steering += (targetSteer - state.steering) * Math.min(1, dt * (steerInput ? 4.4 : 2.2));
   const lateralVelocity = state.speed * Math.sin(state.steering) * 0.31;
-  state.lateral = clamp(state.lateral + lateralVelocity * dt, -8.6, 8.6);
-  if (Math.abs(state.lateral) > 5.4) {
-    state.speed *= Math.max(0, 1 - dt * (Math.abs(state.lateral) > 7 ? 1.45 : 0.5));
-    if (Math.random() < dt * 0.35) setAlert('DANGER — BUS IS LEAVING THE ROAD', 2.1);
+  const roadHalfWidth = state.currentRoute.roadHalfWidth || 4.95;
+  const shoulderLimit = roadHalfWidth + 1.9;
+  state.lateral = clamp(state.lateral + lateralVelocity * dt, -shoulderLimit - 1.2, shoulderLimit + 1.2);
+  if (Math.abs(state.lateral) > roadHalfWidth - 0.15) {
+    state.speed *= Math.max(0, 1 - dt * (Math.abs(state.lateral) > shoulderLimit ? 1.55 : 0.55));
+    if (Math.random() < dt * 0.42) setAlert('DANGER — BUS IS LEAVING THE ROAD', 2.1);
   }
-  if (Math.abs(state.lateral) > 7.7 && Math.abs(state.speed) > 4.5) state.offroadTimer += dt;
+  if (Math.abs(state.lateral) > shoulderLimit && Math.abs(state.speed) > 4.5) state.offroadTimer += dt;
   else state.offroadTimer = Math.max(0, state.offroadTimer - dt * 1.6);
   if (state.offroadTimer > 1.35) { failRoute(); return; }
 
@@ -348,7 +351,7 @@ function updateHud() {
   $('engine-stall-overlay').classList.toggle('hidden', state.engineRunning);
   $('stall-temp').textContent = eTemp;
 
-  const driveMessage = state.interaction ? (state.interaction.type === 'boarding' ? 'PASSENGERS BOARDING' : 'PASSENGERS UNLOADING') : !state.engineRunning ? 'ENGINE COOLING DOWN' : state.brakeFailed ? 'BRAKE FAILURE — BE CAREFUL' : bTemp >= 155 ? 'BRAKES NEED A REST' : eTemp >= 105 ? 'ENGINE RUNNING HOT' : Math.abs(state.lateral) > 5.4 ? 'GET BACK ON THE ROAD' : state.destinationReached ? 'TERMINAL · OPEN DOORS' : Math.abs(state.speed) < 1 ? 'READY TO CLIMB' : state.gearMode === 'R' ? 'REVERSING — CHECK MIRRORS' : Math.abs(state.speed) < 7 ? 'PULLING UPHILL' : 'KEEP CLIMBING';
+  const driveMessage = state.interaction ? (state.interaction.type === 'boarding' ? 'PASSENGERS BOARDING' : 'PASSENGERS UNLOADING') : !state.engineRunning ? 'ENGINE COOLING DOWN' : state.brakeFailed ? 'BRAKE FAILURE — BE CAREFUL' : bTemp >= 155 ? 'BRAKES NEED A REST' : eTemp >= 105 ? 'ENGINE RUNNING HOT' : Math.abs(state.lateral) > (route.roadHalfWidth || 4.95) - 0.15 ? 'GET BACK ON THE ROAD' : state.destinationReached ? 'TERMINAL · OPEN DOORS' : Math.abs(state.speed) < 1 ? 'READY TO CLIMB' : state.gearMode === 'R' ? 'REVERSING — CHECK MIRRORS' : Math.abs(state.speed) < 7 ? 'PULLING UPHILL' : 'KEEP CLIMBING';
   $('drive-message').textContent = driveMessage;
   const lights = document.querySelectorAll('.drive-lights i');
   const load = Math.abs(state.speed) / 19.5;
