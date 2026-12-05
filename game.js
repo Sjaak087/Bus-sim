@@ -563,12 +563,22 @@ document.querySelectorAll('[data-control]').forEach(button => {
   button.addEventListener('pointercancel', up); button.addEventListener('lostpointercapture', up);
 });
 
+let lastDrawAt = 0;
+const TARGET_FRAME_MS = 1000 / 60;
+
 function frame(now) {
   requestAnimationFrame(frame);
+  if (document.hidden) { state.lastTime = now; return; }
   const dt = state.lastTime ? Math.min((now - state.lastTime) / 1000, 0.05) : 0.016;
   state.lastTime = now;
+
+  // Keep the physics clock smooth, but cap actual WebGL draws to 60 FPS. This prevents
+  // unlimited refresh-rate rendering from pegging even a very fast GPU unnecessarily.
+  if (state.mode === 'driving') updatePhysics(dt);
+  if (now - lastDrawAt < TARGET_FRAME_MS) return;
+  lastDrawAt = now;
+
   if (state.mode === 'driving') {
-    updatePhysics(dt);
     if (state.mode === 'driving') { world.render(dt, state.distance, state.lateral, state.speed, state.steering, state.headingAngle); updateHud(); }
   } else if (state.mode === 'paused') {
     world.render(0, state.distance, state.lateral, 0, state.steering, state.headingAngle);

@@ -1,4 +1,4 @@
-# Mountain Bus Career — Stop & Steering Update
+# Mountain Bus Career — GPU Streaming Update
 
 A standalone 3D mountain-coach career game for GitHub Pages. It does not use Firebase or a backend. Career progress is saved in the player's browser with `localStorage`.
 
@@ -11,15 +11,23 @@ A standalone 3D mountain-coach career game for GitHub Pages. It does not use Fir
 
 `index.html` loads `./game.js`, which imports `./world.js` and `./routes.js`. Matching copies are also included in `js/` for compatibility with older links. Do not upload only the `js/` folder.
 
+## GPU and world streaming
+
+- The 25 routes are divided into 160-metre terrain and scenery chunks.
+- Only chunks within approximately 145 m behind and 430 m ahead of the bus are kept loaded. Chunks outside that moving window are removed and their geometries/materials disposed.
+- New chunks are generated one at a time during rendering, prioritising the chunk closest to the bus, to avoid a large one-frame loading spike.
+- Road, shoulders, terrain, guardrails, markings, roadside props and cliff objects are built per chunk, so Three.js can frustum-cull each section rather than treating the entire route as one enormous mesh.
+- Distant stop buildings, tunnels and bridges are hidden until the bus is close enough to see them.
+- Shadow maps are disabled to remove the extra shadow-rendering pass. Scene lighting and material shading remain active.
+- Canvas pixel ratio is capped at native CSS resolution and reduced on very large displays to target about 1080p internal render pixels.
+- WebGL drawing is capped at 60 FPS; physics continues updating between rendered frames. Rendering stops while the page is hidden.
+
 ## Features
 
 - 25 sequential career levels with distinct mountain road profiles and surfaces.
 - 3D coach with animated front steering wheels, steering wheel, doors, wheels and passenger seats.
-- Left/right steering follows normal game controls: **A / ← = left**, **D / → = right**. Progressive speed-sensitive front-wheel steering uses a bicycle vehicle model and route-curvature compensation; the steering wheel rotates visibly through a large lock range.
-- A dedicated bus-stop pull-in bay beside a detailed shelter, platform, bench, route sign, yellow painted parking box, directional chevrons and floating beacon. Passenger camera and door positions are aligned with the actual parking-bay side.
-- A second highlighted terminal bay for passenger drop-off.
-- HUD instructions tell the driver which way to steer into the stop bay.
-- Passenger boarding and unloading cutscenes with an external camera aimed at the passenger door, letterbox, walking passenger models with animated arms and legs, a progress bar and skip button.
+- A dedicated bus-stop pull-in bay beside a detailed shelter, platform, bench, route sign, yellow painted parking box, directional chevrons and floating beacon.
+- Passenger boarding and unloading cutscenes with external camera, letterbox, walking passenger models, progress bar and skip button.
 - Speedometer, RPM, gears, brake temperature, engine temperature and reverse gear.
 - Brake fade/failure and engine overheat protection.
 - Local career unlocks and credits.

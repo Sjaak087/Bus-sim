@@ -20,13 +20,13 @@ export class MountainWorld {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9eb8bb);
-    this.scene.fog = new THREE.Fog(0x9eb8bb, 120, 780);
-    this.camera = new THREE.PerspectiveCamera(64, 1, 0.1, 2200);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
-    this.renderer.setSize(container.clientWidth || innerWidth, container.clientHeight || innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.fog = new THREE.Fog(0x9eb8bb, 95, 430);
+    this.camera = new THREE.PerspectiveCamera(64, 1, 0.1, 720);
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: true });
+    this.setRenderResolution();
+    // Chunked scenery is lit with hemisphere + directional light. Disabling shadow maps
+    // avoids a large extra GPU pass for hundreds of roadside objects.
+    this.renderer.shadowMap.enabled = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.16;
@@ -35,10 +35,7 @@ export class MountainWorld {
     this.scene.add(new THREE.HemisphereLight(0xdcebed, 0x4c5c50, 2.0));
     const sun = new THREE.DirectionalLight(0xffe6c6, 2.8);
     sun.position.set(-100, 160, 90);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -135; sun.shadow.camera.right = 135;
-    sun.shadow.camera.top = 155; sun.shadow.camera.bottom = -135;
+    sun.castShadow = false;
     this.scene.add(sun);
     const fill = new THREE.DirectionalLight(0xa6cde0, 0.7);
     fill.position.set(65, 65, -160);
@@ -61,10 +58,30 @@ export class MountainWorld {
     this._lastBusInfo = null;
     this.stopGroups = { pickup: null, destination: null };
     this.stopSequence = null;
+    this.stopMarkerTime = 0;
     this.stopParking = { pickup: 0, destination: 0 };
     this.pickupDistance = 110;
     this.stopSide = -1;
+    this.chunkLength = 160;
+    this.streamBehind = 145;
+    this.streamAhead = 430;
+    this.chunkMap = new Map();
+    this.chunkQueue = [];
+    this.chunkCenter = -1;
+    this.landmarkGroup = null;
+    this.featureEntries = [];
+    this.buildTarget = null;
     this.installResize();
+  }
+
+  setRenderResolution() {
+    const w = Math.max(1, this.container.clientWidth || innerWidth);
+    const h = Math.max(1, this.container.clientHeight || innerHeight);
+    // Cap internal rendering to roughly 1080p worth of pixels on very large displays.
+    const pixelBudgetScale = Math.sqrt((1920 * 1080) / (w * h));
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.0, pixelBudgetScale);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
   }
 
   installResize() {
@@ -73,8 +90,7 @@ export class MountainWorld {
       const h = this.container.clientHeight || innerHeight;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setSize(w, h);
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+      this.setRenderResolution();
     };
     window.addEventListener('resize', resize);
     this.resizeHandler = resize;
@@ -265,18 +281,35 @@ export class MountainWorld {
     return { root, wheels, steeringPivot, doorPivots, gearStick, passengerGroups, dashboard, beacon, rearLampMaterial: redLamp, headLampMaterial: lamp, mirrorPivots, passengerCount: 0, doorTarget: 0, doorCurrent: 0 };
   }
 
+  disposeGroup(group) {
+    if (!group) return;
+    group.traverse(object => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          for (const key of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap']) {
+            if (material[key]) material[key].dispose();
+          }
+          material.dispose();
+        }
+      }
+    });
+    if (group.parent) group.parent.remove(group);
+  }
+
   clearRoute() {
     this.endStopSequence();
-    while (this.routeGroup.children.length) {
-      const child = this.routeGroup.children.pop();
-      child.parent = null;
-      child.traverse?.(obj => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material && !Array.isArray(obj.material)) obj.material.dispose();
-      });
-    }
+    for (const chunk of this.chunkMap.values()) this.disposeGroup(chunk);
+    this.chunkMap.clear();
+    this.chunkQueue = [];
+    while (this.routeGroup.children.length) this.disposeGroup(this.routeGroup.children[0]);
     this.stopGroups = { pickup: null, destination: null };
     this.stopSequence = null;
+    this.landmarkGroup = null;
+    this.featureEntries = [];
+    this.buildTarget = null;
+    this.chunkCenter = -1;
   }
 
   buildRoute(route) {
@@ -289,15 +322,10 @@ export class MountainWorld {
     this.scene.fog.color.set(atmosphere);
     this.scene.background.set(atmosphere);
     this.ground.material.color.set(route.scenery === 'snow' ? 0x829694 : route.scenery === 'desert' ? 0xb89a68 : route.scenery === 'canyon' ? 0x796953 : route.scenery === 'meadow' ? 0x718a5c : 0x526c58);
-    this.createTerrain(route);
-    this.createRoad();
-    this.createSurfaceDetails(route);
-    this.createGuardrails(route);
-    this.createRoadMarks();
-    this.createScenery(route);
-    this.createCliffDetails(route);
-    this.createDistantMountains(route);
-    this.createTunnelOrBridge(route);
+    this.landmarkGroup = new THREE.Group();
+    this.landmarkGroup.name = 'route-landmarks';
+    this.routeGroup.add(this.landmarkGroup);
+    this.featureEntries = [];
     this.stopSide = -(route.cliffSide || 1);
     this.pickupDistance = clamp(this.length * 0.105, 98, 138);
     const terminalDistance = Math.max(0, this.length - 24);
@@ -305,11 +333,90 @@ export class MountainWorld {
     this.stopParking.destination = this.stopSide * ((route.roadHalfWidth || 4.95) + 2.7);
     this.createBusStop(this.pickupDistance, 'pickup', route, route.passengers || 12);
     this.createBusStop(terminalDistance, 'destination', route, route.passengers || 12);
+    this.createTunnelOrBridge(route);
     this.setStopHighlight('pickup', true);
     this.setStopHighlight('destination', false);
     this.setBusPassengers(0);
     this.setDoorOpen(false);
+
+    this.chunkMap = new Map();
+    this.chunkQueue = [];
+    this.chunkCenter = -1;
+    // Build the first two nearby pieces immediately so the camera never opens on an empty scene.
+    this.updateStreaming(0, true);
     this.updateBusPosition(0, 0, 0, 0, true);
+    this.updateLandmarkVisibility(0);
+  }
+
+  createRouteChunk(index) {
+    const start = index * this.chunkLength;
+    const end = Math.min(this.length, start + this.chunkLength);
+    if (start >= this.length || this.chunkMap.has(index)) return;
+    const group = new THREE.Group();
+    group.name = `route-chunk-${index}`;
+    group.userData.startDistance = start;
+    group.userData.endDistance = end;
+    this.routeGroup.add(group);
+    this.buildTarget = group;
+    try {
+      const route = this.current;
+      this.createTerrain(route, start, end);
+      this.createRoad(start, end);
+      this.createSurfaceDetails(route, start, end, index);
+      this.createGuardrails(route, start, end);
+      this.createRoadMarks(start, end);
+      this.createScenery(route, start, end, index);
+      this.createCliffDetails(route, start, end, index);
+    } catch (error) {
+      this.disposeGroup(group);
+      throw error;
+    } finally {
+      this.buildTarget = null;
+    }
+    this.chunkMap.set(index, group);
+  }
+
+  updateStreaming(distance, force = false) {
+    if (!this.current || !this.length) return;
+    const maxIndex = Math.max(0, Math.ceil(this.length / this.chunkLength) - 1);
+    const center = clamp(Math.floor(Math.max(0, distance) / this.chunkLength), 0, maxIndex);
+    const first = clamp(Math.floor(Math.max(0, distance - this.streamBehind) / this.chunkLength), 0, maxIndex);
+    const last = clamp(Math.floor(Math.min(this.length - 0.01, distance + this.streamAhead) / this.chunkLength), 0, maxIndex);
+    const wanted = new Set();
+    for (let i = first; i <= last; i++) wanted.add(i);
+
+    // Dispose scenery that is well outside the moving view window.
+    for (const [index, group] of [...this.chunkMap.entries()]) {
+      if (!wanted.has(index)) {
+        this.disposeGroup(group);
+        this.chunkMap.delete(index);
+      }
+    }
+
+    const missing = [...wanted].filter(index => !this.chunkMap.has(index));
+    missing.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+    this.chunkQueue = missing;
+    this.chunkCenter = center;
+    if (force) {
+      // Startup needs current road and the next segment; further chunks stream in during play.
+      for (let i = 0; i < Math.min(2, this.chunkQueue.length); i++) {
+        const index = this.chunkQueue.shift();
+        this.createRouteChunk(index);
+      }
+    } else if (this.chunkQueue.length) {
+      // Add at most one 160 m chunk per rendered frame to avoid large frame spikes.
+      this.createRouteChunk(this.chunkQueue.shift());
+    }
+  }
+
+  updateLandmarkVisibility(distance) {
+    if (this.stopSequence) return;
+    for (const stop of Object.values(this.stopGroups)) {
+      if (stop) stop.visible = Math.abs((stop.userData.distance || 0) - distance) < 510;
+    }
+    for (const entry of this.featureEntries) {
+      entry.group.visible = Math.abs(entry.distance - distance) < entry.range;
+    }
   }
 
   basisAt(t) {
@@ -321,17 +428,16 @@ export class MountainWorld {
     return { point, tangent, right };
   }
 
-  createTerrain(route) {
-    const along = 330;
-    const across = 52;
+  createTerrain(route, startDistance, endDistance) {
+    const along = Math.max(12, Math.ceil((endDistance - startDistance) / 5.2));
+    const across = 28;
     const halfWidth = 165;
     const positions = [];
     const indices = [];
-    const snow = route.scenery === 'snow';
-    const terrainColor = route.scenery === 'desert' ? 0xb69a69 : route.scenery === 'canyon' ? 0x806e5b : route.scenery === 'meadow' ? 0x78905b : snow ? 0x819996 : 0x526d59;
     const cliffSide = route.cliffSide || 1;
     for (let i = 0; i <= along; i++) {
-      const t = i / along;
+      const distanceAlong = startDistance + (endDistance - startDistance) * (i / along);
+      const t = distanceAlong / this.length;
       const { point, right } = this.basisAt(t);
       for (let j = 0; j <= across; j++) {
         const offset = -halfWidth + (j / across) * halfWidth * 2;
@@ -339,9 +445,8 @@ export class MountainWorld {
         const isCliff = Math.sign(offset || 1) === cliffSide;
         const slopeDrop = isCliff ? 9 + distance * 1.18 : 8 + distance * 0.2 + Math.max(0, distance - 55) * 0.09;
         const undulation = Math.sin(t * 34 + offset * 0.047) * (isCliff ? 1.1 : 0.52) + Math.cos(t * 19 - offset * 0.075) * 0.33;
-        const y = point.y - 0.2 - slopeDrop + undulation;
         const p = point.clone().addScaledVector(right, offset);
-        positions.push(p.x, y, p.z);
+        positions.push(p.x, point.y - 0.2 - slopeDrop + undulation, p.z);
         if (i < along && j < across) {
           const a = i * (across + 1) + j;
           const b = a + across + 1;
@@ -352,43 +457,41 @@ export class MountainWorld {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setIndex(indices); geo.computeVertexNormals();
+    const terrainColor = route.scenery === 'desert' ? 0xb69a69 : route.scenery === 'canyon' ? 0x806e5b : route.scenery === 'meadow' ? 0x78905b : route.scenery === 'snow' ? 0x819996 : 0x526d59;
     const terrain = new THREE.Mesh(geo, mat(terrainColor, 1, { side: THREE.DoubleSide }));
-    terrain.receiveShadow = true; this.routeGroup.add(terrain);
+    terrain.receiveShadow = false;
+    this.buildTarget.add(terrain);
   }
 
-  createRoad() {
-    const count = 620;
+  createRoad(startDistance, endDistance) {
+    const count = Math.max(12, Math.ceil((endDistance - startDistance) / 3.2));
     const halfWidth = this.current?.roadHalfWidth ?? 4.95;
     const surface = this.current?.surface ?? 'asphalt';
-    const roadColors = {
-      asphalt: 0x303a3e, gravel: 0x817b69, sand: 0xb89a65,
-      dirt: 0x8c6748, rock: 0x69665e, snow: 0xc8d3d0, mixed: 0x82765f
-    };
+    const roadColors = { asphalt: 0x303a3e, gravel: 0x817b69, sand: 0xb89a65, dirt: 0x8c6748, rock: 0x69665e, snow: 0xc8d3d0, mixed: 0x82765f };
     const shoulderColors = { asphalt: 0x777b70, gravel: 0x9a8d70, sand: 0xc9a96f, dirt: 0x9c7654, rock: 0x77736a, snow: 0xaabbb8, mixed: 0xa48a63 };
     const positions = [], uvs = [], indices = [];
     for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      const { point, right } = this.basisAt(t);
+      const d = startDistance + (endDistance - startDistance) * i / count;
+      const { point, right } = this.basisAt(d / this.length);
       const left = point.clone().addScaledVector(right, -halfWidth);
-      const rightEdge = point.clone().addScaledVector(right, halfWidth);
-      positions.push(left.x, left.y + 0.06, left.z, rightEdge.x, rightEdge.y + 0.06, rightEdge.z);
-      uvs.push(0, t * 90, 1, t * 90);
+      const edge = point.clone().addScaledVector(right, halfWidth);
+      positions.push(left.x, left.y + 0.06, left.z, edge.x, edge.y + 0.06, edge.z);
+      uvs.push(0, d * 0.2, 1, d * 0.2);
       if (i < count) { const a = i * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices); geo.computeVertexNormals();
-    const roadMaterial = mat(roadColors[surface] || roadColors.asphalt, surface === 'asphalt' ? 0.98 : 1, { side: THREE.DoubleSide });
-    const road = new THREE.Mesh(geo, roadMaterial);
-    road.receiveShadow = true; this.routeGroup.add(road);
+    const road = new THREE.Mesh(geo, mat(roadColors[surface] || roadColors.asphalt, 0.98, { side: THREE.DoubleSide }));
+    road.receiveShadow = false; this.buildTarget.add(road);
 
     const shoulderWidth = surface === 'sand' ? 1.5 : 2.15;
     for (const side of [-1, 1]) {
       const shoulderPositions = [], shoulderIndices = [];
       for (let i = 0; i <= count; i++) {
-        const t = i / count;
-        const { point, right } = this.basisAt(t);
+        const d = startDistance + (endDistance - startDistance) * i / count;
+        const { point, right } = this.basisAt(d / this.length);
         const a = point.clone().addScaledVector(right, side * halfWidth);
         const b = point.clone().addScaledVector(right, side * (halfWidth + shoulderWidth));
         shoulderPositions.push(a.x, a.y + 0.015, a.z, b.x, b.y - 0.08, b.z);
@@ -397,120 +500,138 @@ export class MountainWorld {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(shoulderPositions, 3));
       g.setIndex(shoulderIndices); g.computeVertexNormals();
-      this.routeGroup.add(new THREE.Mesh(g, mat(shoulderColors[surface] || shoulderColors.asphalt, 1, { side: THREE.DoubleSide })));
+      this.buildTarget.add(new THREE.Mesh(g, mat(shoulderColors[surface] || shoulderColors.asphalt, 1, { side: THREE.DoubleSide })));
     }
-    // Edge reflectors on the most exposed routes; sand tracks do not get painted lane lines.
-    for (let d = 8; d < this.length; d += surface === 'sand' ? 55 : 44) {
-      const { point, tangent, right } = this.basisAt(d / this.length);
-      const yaw = Math.atan2(-tangent.x, -tangent.z);
-      for (const side of [-1, 1]) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 13), mat(surface === 'asphalt' ? 0xe0d7bd : 0xdbc69d, 0.82));
-        strip.position.copy(point).addScaledVector(right, side * (halfWidth - 0.18)); strip.position.y += 0.11; strip.rotation.y = yaw;
-        if (surface === 'asphalt' || surface === 'snow') this.routeGroup.add(strip);
+
+    if (surface === 'asphalt' || surface === 'snow') {
+      const reflectorGeo = new THREE.BoxGeometry(0.12, 0.035, 1.9);
+      const reflectorMat = mat(surface === 'asphalt' ? 0xe0d7bd : 0xf1f3eb, 0.82);
+      const start = Math.ceil((startDistance + 3) / 44) * 44;
+      const countReflectors = Math.max(0, Math.floor((endDistance - start) / 44) + 1) * 2;
+      if (countReflectors) {
+        const marks = new THREE.InstancedMesh(reflectorGeo, reflectorMat, countReflectors);
+        const dummy = new THREE.Object3D(); let n = 0;
+        for (let d = start; d <= endDistance; d += 44) {
+          const { point, tangent, right } = this.basisAt(d / this.length);
+          const yaw = Math.atan2(-tangent.x, -tangent.z);
+          for (const side of [-1, 1]) {
+            dummy.position.copy(point).addScaledVector(right, side * (halfWidth - 0.18)); dummy.position.y += 0.11;
+            dummy.rotation.set(0, yaw, 0); dummy.updateMatrix(); marks.setMatrixAt(n++, dummy.matrix);
+          }
+        }
+        marks.count = n; marks.instanceMatrix.needsUpdate = true; marks.computeBoundingSphere(); this.buildTarget.add(marks);
       }
     }
   }
 
-  createSurfaceDetails(route) {
+  createSurfaceDetails(route, startDistance, endDistance, chunkIndex) {
     const surface = route.surface || 'asphalt';
     if (surface === 'asphalt' || surface === 'snow') return;
     const rutMaterial = mat(surface === 'sand' ? 0x8e7047 : surface === 'dirt' ? 0x624b37 : 0x5d594d, 1);
-    const rutRadius = surface === 'sand' ? 0.105 : 0.07;
+    const rutRadius = surface === 'sand' ? 0.095 : 0.065;
+    const sampleCount = Math.max(10, Math.ceil((endDistance - startDistance) / 7));
     for (const offset of [-0.95, 0.95]) {
       const points = [];
-      for (let i = 0; i <= 180; i++) {
-        const { point, right } = this.basisAt(i / 180);
-        const rut = point.clone().addScaledVector(right, offset);
-        rut.y += 0.105;
-        points.push(rut);
+      for (let i = 0; i <= sampleCount; i++) {
+        const d = startDistance + (endDistance - startDistance) * (i / sampleCount);
+        const { point, right } = this.basisAt(d / this.length);
+        points.push(point.clone().addScaledVector(right, offset).add(new THREE.Vector3(0, 0.105, 0)));
       }
       const curve = new THREE.CatmullRomCurve3(points);
-      this.routeGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 720, rutRadius, 5, false), rutMaterial));
+      this.buildTarget.add(new THREE.Mesh(new THREE.TubeGeometry(curve, sampleCount * 2, rutRadius, 5, false), rutMaterial));
     }
-    // Small stones and wind-shaped ripples give dirt roads visible surface detail.
-    const random = seeded(route.id * 1531 + 41);
+    const random = seeded(route.id * 1531 + chunkIndex * 947 + 41);
     const stoneMat = mat(surface === 'sand' ? 0x806e50 : 0x69675d, 1);
-    const stoneCount = Math.min(520, Math.floor(this.length / 4.8));
-    const stoneGeometry = new THREE.DodecahedronGeometry(0.25, 0);
-    const stones = new THREE.InstancedMesh(stoneGeometry, stoneMat, stoneCount);
+    const stoneGeometry = new THREE.DodecahedronGeometry(0.24, 0);
+    const stones = new THREE.InstancedMesh(stoneGeometry, stoneMat, 22);
     const transform = new THREE.Object3D();
-    stones.castShadow = false; stones.receiveShadow = true;
-    for (let i = 0; i < stoneCount; i++) {
-      const t = 0.01 + random() * 0.98;
-      const { point, right } = this.basisAt(t);
+    for (let i = 0; i < 22; i++) {
+      const d = startDistance + random() * (endDistance - startDistance);
+      const { point, right } = this.basisAt(d / this.length);
       const side = random() > 0.5 ? 1 : -1;
-      const offset = side * (route.roadHalfWidth * 0.72 + random() * 15);
+      const offset = side * (route.roadHalfWidth * 0.72 + random() * 12);
       transform.position.copy(point).addScaledVector(right, offset);
       transform.position.y -= 2 + random() * Math.min(18, Math.abs(offset) * 0.22);
-      const size = 0.35 + random() * (surface === 'sand' ? 0.48 : 0.68);
+      const size = 0.32 + random() * (surface === 'sand' ? 0.4 : 0.58);
       transform.scale.set(size * 1.4, size * (0.55 + random() * 0.6), size * 0.9);
       transform.rotation.set(random() * 2, random() * 3, random() * 2);
-      transform.updateMatrix();
-      stones.setMatrixAt(i, transform.matrix);
+      transform.updateMatrix(); stones.setMatrixAt(i, transform.matrix);
     }
-    stones.instanceMatrix.needsUpdate = true;
-    this.routeGroup.add(stones);
+    stones.instanceMatrix.needsUpdate = true; stones.computeBoundingSphere(); this.buildTarget.add(stones);
   }
 
-  createGuardrails(route) {
-    const samples = 240;
-    const cliffSide = route.cliffSide || 1;
+  createGuardrails(route, startDistance, endDistance) {
     const mode = route.guardrails || 'both';
     if (mode === 'none') return;
     const halfWidth = route.roadHalfWidth ?? 4.95;
+    const cliffSide = route.cliffSide || 1;
     for (const side of [-1, 1]) {
       if ((mode === 'cliff' || mode === 'sparse') && side !== cliffSide) continue;
+      const interval = mode === 'sparse' ? 20 : 11;
+      const samples = Math.max(10, Math.ceil((endDistance - startDistance) / 3.5));
       const railPoints = [];
       for (let i = 0; i <= samples; i++) {
-        const { point, right } = this.basisAt(i / samples);
+        const d = startDistance + (endDistance - startDistance) * i / samples;
+        const { point, right } = this.basisAt(d / this.length);
         railPoints.push(point.clone().addScaledVector(right, side * (halfWidth + 0.18)).add(new THREE.Vector3(0, 0.94, 0)));
       }
       const curve = new THREE.CatmullRomCurve3(railPoints);
-      const railMaterial = mat(side === cliffSide ? 0xc3c9c4 : 0x8e9b99, 0.38, { metalness: 0.62 });
-      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, samples, side === cliffSide ? 0.12 : 0.085, 8, false), railMaterial);
-      rail.castShadow = true; this.routeGroup.add(rail);
-      for (let i = 3; i < samples; i += mode === 'sparse' ? 14 : 7) {
-        const p = railPoints[i];
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.92, 0.14), mat(0x626e70, 0.62, { metalness: 0.42 }));
-        post.position.copy(p); post.position.y -= 0.48; post.castShadow = true; this.routeGroup.add(post);
-        if (i % 21 === 3) {
-          const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.23, 0.07), mat(0xffb64c, 0.4, { emissive: 0x552700, emissiveIntensity: 0.3 }));
-          reflector.position.copy(p).add(new THREE.Vector3(0, 0.18, 0)); this.routeGroup.add(reflector);
-        }
+      const railMaterial = mat(side === cliffSide ? 0xc3c9c4 : 0x8e9b99, 0.48, { metalness: 0.48 });
+      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, samples * 2, side === cliffSide ? 0.105 : 0.075, 7, false), railMaterial);
+      rail.castShadow = false; this.buildTarget.add(rail);
+
+      const postGeo = new THREE.BoxGeometry(0.13, 0.92, 0.14);
+      const postMat = mat(0x626e70, 0.62, { metalness: 0.36 });
+      const firstPost = Math.ceil((startDistance + 1) / interval) * interval;
+      const postCount = Math.max(1, Math.floor((endDistance - firstPost) / interval) + 1);
+      const posts = new THREE.InstancedMesh(postGeo, postMat, postCount);
+      const dummy = new THREE.Object3D(); let n = 0;
+      for (let d = firstPost; d <= endDistance; d += interval) {
+        const { point, right } = this.basisAt(d / this.length);
+        dummy.position.copy(point).addScaledVector(right, side * (halfWidth + 0.18)); dummy.position.y += 0.46;
+        dummy.rotation.set(0, Math.atan2(-this.basisAt(d / this.length).tangent.x, -this.basisAt(d / this.length).tangent.z), 0);
+        dummy.updateMatrix(); posts.setMatrixAt(n++, dummy.matrix);
       }
+      posts.count = n; posts.instanceMatrix.needsUpdate = true; posts.computeBoundingSphere(); this.buildTarget.add(posts);
     }
   }
 
-  createRoadMarks() {
+  createRoadMarks(startDistance, endDistance) {
     if (this.current?.surface !== 'asphalt' && this.current?.surface !== 'snow') return;
+    const halfWidth = this.current?.roadHalfWidth ?? 4.95;
+    const first = Math.ceil((startDistance + 2) / 16) * 16;
+    const count = Math.max(0, Math.floor((endDistance - first) / 16) + 1);
+    if (!count) return;
     const markMat = mat(0xe0d9c5, 0.82);
     const yellow = mat(0xd2a64e, 0.74);
-    const markGeo = new THREE.BoxGeometry(0.13, 0.026, 5.2);
-    const edgeGeo = new THREE.BoxGeometry(0.1, 0.027, 1.1);
-    const halfWidth = this.current?.roadHalfWidth ?? 4.95;
-    for (let d = 8; d < this.length - 6; d += 16) {
-      const t = d / this.length;
-      const { point, tangent, right } = this.basisAt(t);
+    const markMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.026, 5.2), markMat, count);
+    const edgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.027, 1.1), yellow, count * 2);
+    const dummy = new THREE.Object3D(); let edgeIndex = 0; let markIndex = 0;
+    for (let d = first; d <= endDistance; d += 16) {
+      const { point, tangent, right } = this.basisAt(d / this.length);
       const angle = Math.atan2(-tangent.x, -tangent.z);
-      const mark = new THREE.Mesh(markGeo, markMat);
-      mark.position.copy(point); mark.position.y += 0.1; mark.rotation.y = angle; this.routeGroup.add(mark);
+      dummy.position.copy(point); dummy.position.y += 0.1; dummy.rotation.set(0, angle, 0); dummy.updateMatrix(); markMesh.setMatrixAt(markIndex++, dummy.matrix);
       for (const side of [-1, 1]) {
-        const edge = new THREE.Mesh(edgeGeo, yellow);
-        edge.position.copy(point).addScaledVector(right, side * (halfWidth - 0.2)); edge.position.y += 0.1; edge.rotation.y = angle; this.routeGroup.add(edge);
+        dummy.position.copy(point).addScaledVector(right, side * (halfWidth - 0.2)); dummy.position.y += 0.1;
+        dummy.rotation.set(0, angle, 0); dummy.updateMatrix(); edgeMesh.setMatrixAt(edgeIndex++, dummy.matrix);
       }
     }
+    markMesh.count = markIndex; edgeMesh.count = edgeIndex;
+    markMesh.instanceMatrix.needsUpdate = true; edgeMesh.instanceMatrix.needsUpdate = true;
+    markMesh.computeBoundingSphere(); edgeMesh.computeBoundingSphere();
+    this.buildTarget.add(markMesh); this.buildTarget.add(edgeMesh);
   }
 
   createTree(x, y, z, scale, random, snow = false) {
     const group = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * scale, 0.25 * scale, 2 * scale, 7), mat(0x554536));
-    trunk.position.y = scale; trunk.castShadow = true; group.add(trunk);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * scale, 0.25 * scale, 2 * scale, 6), mat(0x554536));
+    trunk.position.y = scale; group.add(trunk);
     const leaves = mat(snow ? (random() > .5 ? 0x587270 : 0x718a87) : (random() > .5 ? 0x24483a : 0x315747), 0.96);
-    for (let i = 0; i < 4; i++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.28 - i * .2) * scale, 2.5 * scale, 8), leaves);
-      cone.position.y = (2.05 + i * 0.9) * scale; cone.castShadow = false; group.add(cone);
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.22 - i * .24) * scale, 2.2 * scale, 6), leaves);
+      cone.position.y = (2.0 + i * 0.72) * scale; group.add(cone);
     }
-    group.position.set(x, y, z); group.rotation.y = random() * Math.PI; this.routeGroup.add(group);
+    group.position.set(x, y, z); group.rotation.y = random() * Math.PI; this.buildTarget.add(group);
   }
 
   createRock(x, y, z, scale, random, snow = false) {
@@ -518,100 +639,88 @@ export class MountainWorld {
     rock.position.set(x, y + scale * 0.42, z);
     rock.rotation.set(random() * 2, random() * 2, random() * 2);
     rock.scale.set(1.2, 0.7 + random() * 0.6, 0.85);
-    rock.castShadow = false; this.routeGroup.add(rock);
+    rock.castShadow = false; this.buildTarget.add(rock);
   }
 
   createDryShrub(x, y, z, scale, random) {
     const group = new THREE.Group();
     const dry = mat(random() > 0.5 ? 0x77784b : 0x9a8151, 1);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * scale, 0.11 * scale, 0.55 * scale, 6), mat(0x67513a, 1));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055 * scale, 0.11 * scale, 0.55 * scale, 5), mat(0x67513a, 1));
     trunk.position.y = 0.28 * scale; group.add(trunk);
-    for (let i = 0; i < 5; i++) {
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, (0.8 + random() * 0.7) * scale, 5), dry);
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, (0.8 + random() * 0.7) * scale, 4), dry);
       blade.position.set((random() - 0.5) * 0.5 * scale, (0.48 + random() * 0.28) * scale, (random() - 0.5) * 0.5 * scale);
       blade.rotation.z = (random() - 0.5) * 0.9; group.add(blade);
     }
-    group.position.set(x, y, z); group.rotation.y = random() * Math.PI; this.routeGroup.add(group);
+    group.position.set(x, y, z); group.rotation.y = random() * Math.PI; this.buildTarget.add(group);
   }
 
-  createScenery(route) {
-    const random = seeded(route.id * 341);
+  createScenery(route, startDistance, endDistance, chunkIndex) {
+    const random = seeded(route.id * 341 + chunkIndex * 1187);
     const snow = route.scenery === 'snow';
     const desert = route.scenery === 'desert';
     const halfWidth = route.roadHalfWidth ?? 4.95;
-    for (let i = 0; i < 250; i++) {
-      const t = 0.012 + random() * 0.976;
-      const { point, right } = this.basisAt(t);
+    // 10-13 carefully spaced props per 160 m piece, never the whole 4 km route at once.
+    const propCount = 10 + (route.id % 4);
+    for (let i = 0; i < propCount; i++) {
+      const d = startDistance + (0.06 + random() * 0.88) * (endDistance - startDistance);
+      const { point, right } = this.basisAt(d / this.length);
       const side = random() > .5 ? 1 : -1;
-      const distance = halfWidth + 5 + random() * (side === (route.cliffSide || 1) ? 65 : 42);
+      const distance = halfWidth + 5 + random() * (side === (route.cliffSide || 1) ? 52 : 34);
       const p = point.clone().addScaledVector(right, side * distance);
       const isDrop = side === (route.cliffSide || 1);
-      const surfaceY = point.y - (isDrop ? 12 + distance * 1.15 : 8 + distance * 0.2);
+      const surfaceY = point.y - (isDrop ? 12 + distance * 1.05 : 8 + distance * 0.18);
       if (desert) {
-        if (random() > 0.62) this.createRock(p.x, surfaceY, p.z, 0.8 + random() * 4.8, random, false);
-        else this.createDryShrub(p.x, surfaceY, p.z, 0.7 + random() * 1.7, random);
+        if (random() > 0.62) this.createRock(p.x, surfaceY, p.z, 0.8 + random() * 3.8, random, false);
+        else this.createDryShrub(p.x, surfaceY, p.z, 0.7 + random() * 1.5, random);
       } else if (route.scenery === 'canyon' || route.scenery === 'rock') {
-        if (random() > 0.22) this.createRock(p.x, surfaceY, p.z, 1.1 + random() * 5.2, random, snow);
-        else this.createTree(p.x, surfaceY, p.z, 0.55 + random() * 1.1, random, snow);
-      } else if (random() > (snow ? 0.67 : 0.37)) this.createRock(p.x, surfaceY, p.z, 1.1 + random() * 4.2, random, snow);
-      else this.createTree(p.x, surfaceY, p.z, 0.65 + random() * 1.35, random, snow);
+        if (random() > 0.22) this.createRock(p.x, surfaceY, p.z, 1.1 + random() * 4.1, random, snow);
+        else this.createTree(p.x, surfaceY, p.z, 0.55 + random() * 0.95, random, snow);
+      } else if (random() > (snow ? 0.67 : 0.37)) this.createRock(p.x, surfaceY, p.z, 1.1 + random() * 3.6, random, snow);
+      else this.createTree(p.x, surfaceY, p.z, 0.65 + random() * 1.1, random, snow);
     }
-    // Route-side warning signs and delineators.
-    for (let d = 50; d < this.length - 36; d += 95) {
+    const signStart = Math.ceil((startDistance + 4) / 95) * 95;
+    for (let d = signStart; d < endDistance - 4; d += 95) {
       const { point, right, tangent } = this.basisAt(d / this.length);
       const side = -((route.cliffSide || 1));
       const p = point.clone().addScaledVector(right, side * (halfWidth + 3.2));
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.85, 8), mat(0x515e5c));
-      post.position.copy(p); post.position.y += 0.7; this.routeGroup.add(post);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.78, 0.14), mat(0xe6e1d1, 0.75));
-      board.position.copy(p); board.position.y += 1.65; board.rotation.y = Math.atan2(-tangent.x, -tangent.z); this.routeGroup.add(board);
-      const warning = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 0.16), mat(0xc94b36, 0.7));
-      warning.position.copy(board.position); warning.position.y += 0.1; warning.rotation.y = board.rotation.y; this.routeGroup.add(warning);
-      const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.09), mat(0xffcb63, 0.5, { emissive: 0x4b2500, emissiveIntensity: 0.25 }));
-      reflector.position.copy(p); reflector.position.y += 0.35; this.routeGroup.add(reflector);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 1.65, 6), mat(0x515e5c));
+      post.position.copy(p); post.position.y += 0.62; this.buildTarget.add(post);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.12), mat(0xe6e1d1, 0.75));
+      board.position.copy(p); board.position.y += 1.55; board.rotation.y = Math.atan2(-tangent.x, -tangent.z); this.buildTarget.add(board);
+      const warning = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.14), mat(0xc94b36, 0.7));
+      warning.position.copy(board.position); warning.position.y += 0.08; warning.rotation.y = board.rotation.y; this.buildTarget.add(warning);
     }
   }
 
-  createCliffDetails(route) {
-    const random = seeded(route.id * 911 + 87);
+  createCliffDetails(route, startDistance, endDistance, chunkIndex) {
+    const random = seeded(route.id * 911 + chunkIndex * 1879 + 87);
     const cliffSide = route.cliffSide || 1;
     const rockColors = route.scenery === 'snow' ? [0x839593, 0x9bacaa, 0x6f8584] : route.scenery === 'desert' ? [0x9b7852, 0xb18a5c, 0x735b42] : route.scenery === 'canyon' ? [0x795b48, 0x9a7259, 0x5e4d43] : [0x626f66, 0x7b8778, 0x4d5e57];
-    for (let d = 18; d < this.length; d += 17 + random() * 11) {
-      const t = clamp(d / this.length, 0, 1);
-      const { point, right } = this.basisAt(t);
-      const dropOffset = 18 + random() * 42;
+    for (let d = Math.ceil((startDistance + 8) / 34) * 34; d < endDistance - 8; d += 34) {
+      const { point, right } = this.basisAt(d / this.length);
+      const dropOffset = 18 + random() * 35;
       const p = point.clone().addScaledVector(right, cliffSide * dropOffset);
-      const fall = 48 + random() * 135;
-      const size = 8 + random() * 17;
-      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 1), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
+      const fall = 48 + random() * 100;
+      const size = 6 + random() * 12;
+      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
       boulder.position.set(p.x, point.y - fall, p.z);
-      boulder.scale.set(1.25, 0.75 + random() * 0.65, 1.1);
-      boulder.rotation.set(random() * 2, random() * 2, random() * 2); boulder.castShadow = false; this.routeGroup.add(boulder);
-      if (d % 2 < 0.7) {
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(7 + random() * 8, 32 + random() * 48, 6), mat(rockColors[0], 1));
-        spire.position.set(p.x + random() * 16, point.y - 60 - random() * 70, p.z + random() * 16);
-        spire.rotation.z = (random() - 0.5) * 0.28; spire.castShadow = true; this.routeGroup.add(spire);
-      }
+      boulder.scale.set(1.25, 0.75 + random() * 0.55, 1.1);
+      boulder.rotation.set(random() * 2, random() * 2, random() * 2); this.buildTarget.add(boulder);
     }
-    // Jagged near-side rock wall on the uphill side makes the road feel cut into a mountain.
+    // The inside rock wall is segmented into each streaming tile.
     const wallSide = -cliffSide;
-    for (let d = 10; d < this.length - 8; d += 22) {
+    for (let d = startDistance + 14; d < endDistance - 8; d += 38) {
       const { point, right, tangent } = this.basisAt(d / this.length);
       const p = point.clone().addScaledVector(right, wallSide * (8.3 + random() * 2.4));
-      const size = 3.5 + random() * 5.5;
-      const face = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 1), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
+      const size = 3.2 + random() * 4.2;
+      const face = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), mat(rockColors[Math.floor(random() * rockColors.length)], 1));
       face.position.set(p.x, point.y + size * 0.1, p.z); face.scale.set(0.75, 1.3 + random() * 0.6, 1.9);
-      face.rotation.y = Math.atan2(-tangent.x, -tangent.z); face.castShadow = true; this.routeGroup.add(face);
-      if (route.scenery === 'snow' && random() > 0.35) {
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(size * 1.1, 0.32, size * 0.35), mat(0xe0e9e5, 0.95));
-        cap.position.set(p.x, point.y + size * 1.1, p.z); cap.rotation.y = face.rotation.y; this.routeGroup.add(cap);
-      }
+      face.rotation.y = Math.atan2(-tangent.x, -tangent.z); this.buildTarget.add(face);
     }
   }
 
   createTunnelOrBridge(route) {
-    const random = seeded(route.id * 131 + 19);
-    // Rock galleries are placed at each route's authored checkpoint.
     if (Number.isFinite(route.tunnelAt)) {
       const t = route.tunnelAt;
       const { point, right, tangent } = this.basisAt(t);
@@ -620,40 +729,39 @@ export class MountainWorld {
       const tunnel = new THREE.Group();
       tunnel.position.copy(point); tunnel.position.y += 0.1; tunnel.rotation.y = yaw;
       const stone = mat(0x5b6868, 1);
-      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [-tunnelHalf, 2.55, 0]);
-      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [tunnelHalf, 2.55, 0]);
+      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [-tunnelHalf, 2.55, 0], false);
+      this.addBox(tunnel, stone, [0.7, 5.1, 1.25], [tunnelHalf, 2.55, 0], false);
       const archPoints = [];
-      for (let i = 0; i <= 20; i++) {
-        const a = Math.PI - (i / 20) * Math.PI;
+      for (let i = 0; i <= 16; i++) {
+        const a = Math.PI - (i / 16) * Math.PI;
         archPoints.push(new THREE.Vector3(Math.cos(a) * (tunnelHalf + 0.2), 4.4 + Math.sin(a) * 1.6, 0));
       }
       const archCurve = new THREE.CatmullRomCurve3(archPoints);
-      tunnel.add(new THREE.Mesh(new THREE.TubeGeometry(archCurve, 28, 0.85, 8, false), stone));
-      this.routeGroup.add(tunnel);
+      tunnel.add(new THREE.Mesh(new THREE.TubeGeometry(archCurve, 20, 0.78, 7, false), stone));
       for (const side of [-1, 1]) {
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.45), mat(0xffd18a, 0.35, { emissive: 0xffb45c, emissiveIntensity: 1.5 }));
-        lamp.position.copy(point).addScaledVector(right, side * tunnelHalf); lamp.position.y += 4.1; this.routeGroup.add(lamp);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.45), mat(0xffd18a, 0.35, { emissive: 0xffb45c, emissiveIntensity: 1.2 }));
+        lamp.position.set(side * tunnelHalf, 4.1, 0); tunnel.add(lamp);
       }
+      this.landmarkGroup.add(tunnel);
+      this.featureEntries.push({ group: tunnel, distance: t * this.length, range: 390 });
     }
-    // A deep ravine bridge with truss supports on the most difficult pass.
     if (Number.isFinite(route.bridgeAt)) {
       const t = route.bridgeAt;
-      const { point, right, tangent } = this.basisAt(t);
+      const { point, tangent } = this.basisAt(t);
       const bridgeHalf = (route.roadHalfWidth || 4.95) + 0.9;
       const bridge = new THREE.Group(); bridge.position.copy(point); bridge.rotation.y = Math.atan2(-tangent.x, -tangent.z);
       const steel = mat(0x515d61, 0.55, { metalness: 0.62 });
       const bridgeWidth = bridgeHalf * 2;
-      const deck = this.addBox(bridge, mat(0x394347, 0.97), [bridgeWidth, 0.22, 74], [0, -0.16, 0]);
-      deck.receiveShadow = true;
+      this.addBox(bridge, mat(0x394347, 0.97), [bridgeWidth, 0.22, 74], [0, -0.16, 0], false);
       for (const side of [-1, 1]) {
-        this.addBox(bridge, steel, [0.18, 1.4, 74], [side * bridgeHalf, 0.72, 0]);
-        for (let z = -34; z <= 34; z += 8) {
-          this.addBox(bridge, steel, [0.18, 1.25, 0.18], [side * bridgeHalf, 0.68, z]);
-          const diagonal = this.addBox(bridge, steel, [0.12, 1.35, 0.12], [side * bridgeHalf, 0.7, z + 4]); diagonal.rotation.x = side * 0.6;
+        this.addBox(bridge, steel, [0.18, 1.4, 74], [side * bridgeHalf, 0.72, 0], false);
+        for (let z = -32; z <= 32; z += 8) {
+          this.addBox(bridge, steel, [0.18, 1.25, 0.18], [side * bridgeHalf, 0.68, z], false);
+          const diagonal = this.addBox(bridge, steel, [0.12, 1.35, 0.12], [side * bridgeHalf, 0.7, z + 4], false); diagonal.rotation.x = side * 0.6;
         }
       }
-      for (const z of [-25, 0, 25]) this.addBox(bridge, steel, [bridgeWidth - 0.6, 0.24, 0.28], [0, -1.0, z]);
-      this.routeGroup.add(bridge);
+      this.landmarkGroup.add(bridge);
+      this.featureEntries.push({ group: bridge, distance: t * this.length, range: 410 });
     }
   }
 
@@ -788,28 +896,14 @@ export class MountainWorld {
     group.userData.marker = marker;
     group.userData.parkingLateral = this.stopParking[type];
     group.userData.type = type;
-    this.routeGroup.add(group);
+    group.userData.distance = distance;
+    this.landmarkGroup.add(group);
     this.stopGroups[type] = group;
   }
 
   createDistantMountains(route) {
-    const random = seeded(route.id * 725 + 12);
-    const snow = route.scenery === 'snow';
-    const mountainColor = route.scenery === 'desert' ? 0xa17c54 : route.scenery === 'canyon' ? 0x805f4b : 0x657d78;
-    for (let i = 0; i < 22; i++) {
-      const angle = (i / 22) * Math.PI * 2;
-      const radius = 390 + random() * 170;
-      const h = 75 + random() * 140;
-      const geo = new THREE.ConeGeometry(60 + random() * 50, h, 5 + Math.floor(random() * 4));
-      const mountain = new THREE.Mesh(geo, mat(snow ? 0x9eaeac : mountainColor, 1));
-      mountain.position.set(Math.cos(angle) * radius, h * 0.32 - 24, -300 + Math.sin(angle) * radius);
-      mountain.rotation.y = random() * Math.PI; this.routeGroup.add(mountain);
-      if (snow) {
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(27 + random() * 25, h * 0.38, 6), mat(0xe0e8e4, 0.98));
-        cap.position.set(mountain.position.x, mountain.position.y + h * 0.31, mountain.position.z);
-        cap.rotation.y = mountain.rotation.y; this.routeGroup.add(cap);
-      }
-    }
+    // Distant scenery is intentionally omitted: the streamed local terrain and fog provide
+    // the mountain horizon without keeping hundreds of off-screen triangles resident.
   }
 
   startStopSequence(type, duration = 5.8, passengerCount = 8) {
@@ -1010,6 +1104,8 @@ export class MountainWorld {
   }
 
   render(delta, distance, lateral, speed, steering = 0, headingOffset = 0) {
+    this.updateStreaming(distance);
+    this.updateLandmarkVisibility(distance);
     this.updateBusPosition(distance, lateral, speed, steering, false, headingOffset);
     this.updateStopMarkers(delta);
     this.updateCamera(delta, speed);
@@ -1018,6 +1114,8 @@ export class MountainWorld {
 
   renderMenu(time) {
     if (this.curve) {
+      this.updateStreaming(0);
+      this.updateLandmarkVisibility(0);
       this.updateBusPosition(Math.min(22 + Math.sin(time * 0.00025) * 2, this.length * 0.06), 0, 0, Math.sin(time * 0.0007) * 0.12, false);
       const info = this._lastBusInfo;
       const desired = info.busPos.clone().add(new THREE.Vector3(29, 13, 34));
