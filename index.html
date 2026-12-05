@@ -81,10 +81,10 @@
           <div class="control-grid">
             <div class="control-item"><kbd>W</kbd><kbd>↑</kbd><div><b>ACCELERATE</b><small>Build speed and climb hills.</small></div></div>
             <div class="control-item"><kbd>S</kbd><kbd>↓</kbd><div><b>BRAKE</b><small>Brake temperature rises while braking.</small></div></div>
-            <div class="control-item"><kbd>A</kbd><kbd>←</kbd><kbd>D</kbd><kbd>→</kbd><div><b>STEER</b><small>Follow the road: asphalt, gravel and narrow sand trails.</small></div></div>
+            <div class="control-item"><kbd>A</kbd><kbd>←</kbd><kbd>D</kbd><kbd>→</kbd><div><b>STEER</b><small>A turns LEFT and D turns RIGHT. The steering returns gently to centre.</small></div></div>
             <div class="control-item"><kbd>SPACE</kbd><div><b>HANDBRAKE</b><small>Strong short braking, with extra heat.</small></div></div>
             <div class="control-item"><kbd>R</kbd><div><b>REVERSE / DRIVE</b><small>Stop completely, then switch between D and R.</small></div></div>
-            <div class="control-item"><kbd>E</kbd><div><b>DOORS / PASSENGERS</b><small>Stop at the bus stop to board, then unload at the terminal.</small></div></div>
+            <div class="control-item"><kbd>E</kbd><div><b>DOORS / PASSENGERS</b><small>Drive into the highlighted pull-in bay, stop beside the shelter, then board or unload in a cutscene.</small></div></div>
             <div class="control-item"><kbd>C</kbd><div><b>CAMERA</b><small>Switch between chase and cockpit views.</small></div></div>
             <div class="control-item"><kbd>H</kbd><div><b>HORN</b><small>Warn traffic before blind mountain corners.</small></div></div>
             <div class="control-item"><kbd>ESC</kbd><div><b>PAUSE</b><small>Pause or return to the route list.</small></div></div>
@@ -158,9 +158,21 @@
       <div id="mobile-controls" class="mobile-controls"><div class="steer-touch"><button data-control="left">◀</button><button data-control="right">▶</button></div><div class="pedal-touch"><button data-control="brake" class="touch-brake">BRAKE</button><button data-control="throttle" class="touch-gas">GAS</button></div><div class="mobile-utility"><button id="reverse-btn">R</button><button id="interact-btn">E · DOOR</button><button data-control="handbrake">HB</button><button id="horn-btn">HORN</button></div></div>
     </section>
 
+    <div id="cutscene-overlay" class="cutscene-overlay hidden" aria-live="assertive">
+      <div class="cutscene-letterbox cutscene-letterbox-top"></div>
+      <div class="cutscene-letterbox cutscene-letterbox-bottom"></div>
+      <div class="cutscene-content">
+        <div class="cutscene-kicker" id="cutscene-kicker">PASSENGER PICKUP</div>
+        <h2 id="cutscene-title">BOARDING</h2>
+        <p id="cutscene-subtitle">Passengers are stepping aboard.</p>
+        <div class="cutscene-progress"><i id="cutscene-progress-fill"></i></div>
+      </div>
+      <button id="cutscene-skip" class="cutscene-skip" type="button">SKIP SCENE ↗</button>
+    </div>
+
     <div id="toast" class="toast"></div>
-    <div class="build-tag">MOUNTAIN BUS CAREER <span>•</span> COACH SIMULATOR 2.0</div>
+    <div class="build-tag">MOUNTAIN BUS CAREER <span>•</span> COACH SIMULATOR 3.0</div>
   </div>
-  <script type="module" src="./game.js?v=20261205-25levels"></script>
+  <script type="module" src="./game.js?v=20261205-vehicle-steering-bus-stop-cutscene-02"></script>
 </body>
 </html>

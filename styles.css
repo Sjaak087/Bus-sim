@@ -39,3 +39,18 @@
 
 /* 25-stage career list and terrain labels */
 .route-meta{flex-wrap:wrap;row-gap:5px}.route-meta span:last-child{color:#efbd76}.career-content{align-items:start}.route-list{min-width:0}.route-card{min-width:0}.route-copy p{max-width:740px}@media(max-width:600px){.route-meta{gap:5px 8px}.route-meta span{white-space:normal}.route-card{grid-template-columns:52px minmax(0,1fr) 68px}.route-copy h3{line-height:1}.route-action button{max-width:68px;white-space:normal}}
+
+/* Passenger stop cinematics */
+.cutscene-overlay{position:absolute;inset:0;z-index:24;pointer-events:auto;background:linear-gradient(180deg,rgba(4,10,14,.34),transparent 30%,transparent 58%,rgba(4,10,14,.62));opacity:0;transition:opacity .45s ease}
+.cutscene-overlay.show{opacity:1}
+.cutscene-letterbox{position:absolute;left:0;right:0;height:8.5vh;min-height:44px;background:rgba(3,8,11,.94);box-shadow:0 0 24px rgba(0,0,0,.24)}
+.cutscene-letterbox-top{top:0}.cutscene-letterbox-bottom{bottom:0}
+.cutscene-content{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);width:min(620px,82vw);text-align:center;padding:20px 24px;background:linear-gradient(90deg,transparent,rgba(8,18,24,.82) 16%,rgba(8,18,24,.82) 84%,transparent)}
+.cutscene-kicker{font-size:9px;font-weight:900;letter-spacing:3px;color:var(--orange)}
+.cutscene-content h2{font:900 clamp(42px,6vw,78px)/.9 var(--display);letter-spacing:2px;margin:9px 0 7px;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+.cutscene-content p{margin:0 auto 15px;max-width:520px;color:#e0e6df;font-size:12px;line-height:1.6;text-shadow:0 2px 8px #000}
+.cutscene-progress{width:min(330px,70vw);height:3px;margin:0 auto;background:rgba(255,255,255,.25);overflow:hidden}
+.cutscene-progress i{display:block;width:0;height:100%;background:var(--orange);box-shadow:0 0 12px var(--orange);transition:width .12s linear}
+.cutscene-skip{position:absolute;right:4%;bottom:5.5vh;padding:11px 15px;border:1px solid rgba(255,255,255,.36);background:rgba(8,18,24,.78);color:#fff;font-size:8px;font-weight:900;letter-spacing:1.8px;cursor:pointer}
+.cutscene-skip:hover{background:var(--orange);color:#17232a;border-color:var(--orange)}
+@media(max-width:600px){.cutscene-content{bottom:21%;width:94vw;padding:15px 10px}.cutscene-content p{font-size:10px}.cutscene-kicker{font-size:7px}.cutscene-skip{right:12px;bottom:10vh;padding:9px 11px;font-size:7px}.cutscene-letterbox{height:6vh;min-height:30px}}

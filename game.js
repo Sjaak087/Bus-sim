@@ -8,15 +8,15 @@ const LEGACY_STORAGE_KEY = 'mountainBusCareer_v2';
 
 const state = {
   mode: 'menu', currentRoute: null,
-  distance: 0, lateral: 0, speed: 0, steering: 0,
+  distance: 0, lateral: 0, speed: 0, steering: 0, headingAngle: 0,
   brakeTemp: 68, engineTemp: 78, brakeFailed: false, engineRunning: true,
   routeTime: 0, peakBrake: 68, credits: 0, completed: [],
   keys: new Set(), touch: { left: false, right: false, throttle: false, brake: false, handbrake: false },
   soundOn: true, lastAlert: '', alertTimer: 0, toastTimer: 0,
   cameraMode: 0, lastTime: 0, resultEarned: 0, hornCooldown: 0,
   gearMode: 'D', passengersWaiting: 0, passengersOnboard: 0,
-  pickupDistance: 34, destinationDistance: 0, pickupComplete: false,
-  destinationReached: false, interaction: null, stopWarningCooldown: 0, offroadTimer: 0
+  pickupDistance: 110, destinationDistance: 0, pickupParkingLateral: 0, destinationParkingLateral: 0,
+  pickupComplete: false, destinationReached: false, interaction: null, stopWarningCooldown: 0, offroadTimer: 0
 };
 
 function loadSave() {
@@ -80,18 +80,23 @@ function startRoute(id) {
   if (!route) return;
   if (id > 1 && !state.completed.includes(id - 1)) { toast(`COMPLETE ROUTE ${id - 1} TO UNLOCK THIS CLIMB`); return; }
   state.currentRoute = route;
-  state.distance = 0; state.lateral = 0; state.speed = 0; state.steering = 0;
+  state.distance = 0; state.lateral = 0; state.speed = 0; state.steering = 0; state.headingAngle = 0;
   state.brakeTemp = 68; state.engineTemp = 78; state.brakeFailed = false; state.engineRunning = true;
   state.routeTime = 0; state.peakBrake = state.brakeTemp; state.lastAlert = ''; state.alertTimer = 0;
   state.cameraMode = 0; state.gearMode = 'D'; state.passengersWaiting = route.passengers;
-  state.passengersOnboard = 0; state.pickupDistance = 34; state.destinationDistance = 0;
+  state.passengersOnboard = 0; state.pickupDistance = 110; state.destinationDistance = 0;
+  state.pickupParkingLateral = 0; state.destinationParkingLateral = 0;
   state.pickupComplete = false; state.destinationReached = false; state.interaction = null; state.stopWarningCooldown = 0; state.offroadTimer = 0;
   state.mode = 'driving'; clearInputs();
   // Build the selected route first: each route has a different Catmull-Rom curve length.
   // Calculate the terminal stop only after world.length belongs to this route.
   world.buildRoute(route);
-  state.destinationDistance = Math.max(0, world.length - 18);
+  state.pickupDistance = world.pickupDistance;
+  state.destinationDistance = Math.max(0, world.length - 24);
+  state.pickupParkingLateral = world.stopParking.pickup;
+  state.destinationParkingLateral = world.stopParking.destination;
   world.setCameraMode(0); world.setBusPassengers(0); world.setPickupPassengersVisible(true); world.setTerminalPassengersVisible(false); world.setDoorOpen(false); world.setGearMode('D');
+  world.setStopHighlight('pickup', true); world.setStopHighlight('destination', false);
   world.updateBusPosition(0, 0, 0, 0, true);
   $('hud-route-number').textContent = String(route.id).padStart(2, '0');
   $('hud-route-name').textContent = `${route.name} · ${route.surfaceLabel}`; $('hud-destination').textContent = `DESTINATION · ${route.destination}`;
@@ -99,6 +104,7 @@ function startRoute(id) {
   $('brake-warning').textContent = 'BRAKE TEMPERATURE HIGH'; $('engine-warning').textContent = 'ENGINE TEMPERATURE HIGH';
   $('brake-card').className = 'temp-card brake-card'; $('engine-card').className = 'temp-card engine-card';
   $('alert-banner').classList.add('hidden'); $('engine-stall-overlay').classList.add('hidden');
+  hideStopCutscene();
   $('game-hud').classList.remove('hidden'); showScreen(null);
   $('top-career-label').textContent = `ROUTE ${String(route.id).padStart(2, '0')}`;
   if (audio.context && audio.context.state === 'suspended') audio.context.resume().catch(() => {});
@@ -131,29 +137,64 @@ function toggleReverse() {
   updateHud();
 }
 
+function showStopCutscene(type, duration) {
+  const overlay = $('cutscene-overlay');
+  overlay.classList.remove('hidden');
+  overlay.classList.add('show');
+  $('cutscene-progress-fill').style.width = '0%';
+  if (type === 'boarding') {
+    $('cutscene-kicker').textContent = 'PASSENGER PICKUP · STOP 01';
+    $('cutscene-title').textContent = 'BOARDING';
+    $('cutscene-subtitle').textContent = 'The doors are opening. Passengers are stepping aboard — please wait before pulling away.';
+  } else {
+    $('cutscene-kicker').textContent = 'DESTINATION TERMINAL';
+    $('cutscene-title').textContent = 'PASSENGERS EXITING';
+    $('cutscene-subtitle').textContent = 'The coach is parked. Passengers are leaving the bus and walking into the terminal.';
+  }
+}
+function hideStopCutscene() {
+  $('cutscene-overlay').classList.remove('show');
+  $('cutscene-overlay').classList.add('hidden');
+}
+
 function interactAtStop() {
   if (state.mode !== 'driving' || state.interaction) return;
-  if (Math.abs(state.speed) > 0.75) { setAlert('STOP THE BUS BEFORE OPENING THE DOORS'); return; }
-  if (!state.pickupComplete && Math.abs(state.distance - state.pickupDistance) <= 11 && Math.abs(state.lateral) <= 5.2) {
-    state.interaction = { type: 'boarding', timer: 3.6 };
+  if (Math.abs(state.speed) > 0.75) { setAlert('STOP THE BUS COMPLETELY BEFORE OPENING THE DOORS'); return; }
+  const atPickupDistance = Math.abs(state.distance - state.pickupDistance) <= 11;
+  const atDestinationDistance = Math.abs(state.distance - state.destinationDistance) <= 7;
+  const pickupParked = Math.abs(state.lateral - state.pickupParkingLateral) <= 2.2;
+  const destinationParked = Math.abs(state.lateral - state.destinationParkingLateral) <= 2.2;
+
+  if (!state.pickupComplete && atPickupDistance && pickupParked) {
+    const duration = 6.0;
+    state.interaction = { type: 'boarding', timer: duration, duration };
     world.setDoorOpen(true); world.setBrakeLights(true);
-    setAlert('PASSENGERS ARE BOARDING — PLEASE WAIT', 3.8);
-    toast('DOORS OPEN · PASSENGERS BOARDING');
+    world.startStopSequence('boarding', duration, state.passengersWaiting);
+    showStopCutscene('boarding', duration);
+    setAlert('PASSENGERS ARE BOARDING — PLEASE WAIT', duration);
+    toast('BUS STOP · DOORS OPEN · PASSENGERS BOARDING');
     return;
   }
-  if (state.pickupComplete && state.destinationReached && Math.abs(state.distance - state.destinationDistance) <= 5 && state.passengersOnboard > 0) {
-    state.interaction = { type: 'unloading', timer: 4.4 };
+  if (state.pickupComplete && state.destinationReached && atDestinationDistance && destinationParked && state.passengersOnboard > 0) {
+    const duration = 5.6;
+    state.interaction = { type: 'unloading', timer: duration, duration };
     world.setDoorOpen(true); world.setBrakeLights(true);
-    setAlert('DESTINATION REACHED — PASSENGERS GETTING OFF', 4.4);
-    toast('DOORS OPEN · UNLOADING PASSENGERS');
+    world.startStopSequence('unloading', duration, state.passengersOnboard);
+    showStopCutscene('unloading', duration);
+    setAlert('DESTINATION REACHED — PASSENGERS GETTING OFF', duration);
+    toast('TERMINAL · DOORS OPEN · PASSENGERS UNLOADING');
     return;
   }
   if (!state.pickupComplete) {
     const delta = state.pickupDistance - state.distance;
-    if (Math.abs(delta) > 11) toast(delta > 0 ? `PASSENGER STOP IS ${Math.ceil(delta)} METRES AHEAD` : 'YOU MISSED THE STOP — SELECT REVERSE AND BACK UP');
-    else toast('STOP THE BUS CLOSER TO THE PASSENGER PLATFORM');
+    if (Math.abs(delta) > 11) toast(delta > 0 ? `BUS STOP IS ${Math.ceil(delta)} METRES AHEAD` : 'YOU MISSED THE STOP — SELECT REVERSE AND BACK UP');
+    else if (!pickupParked) { setAlert('PULL INTO THE HIGHLIGHTED BUS BAY BESIDE THE SHELTER', 3); toast('STEER INTO THE YELLOW PARKING BOX'); }
+    else toast('BUS STOP READY — PRESS E TO BOARD');
   } else if (!state.destinationReached) {
-    toast(`CONTINUE TO ${state.currentRoute.destination}`);
+    toast(`CONTINUE TO THE ${state.currentRoute.destination} TERMINAL`);
+  } else if (!destinationParked) {
+    setAlert('PULL INTO THE TERMINAL BAY BESIDE THE PLATFORM', 3);
+    toast('STEER INTO THE HIGHLIGHTED YELLOW PARKING BOX');
   } else {
     toast('NO PASSENGERS ON BOARD — RETURN TO THE PICKUP STOP');
   }
@@ -194,17 +235,25 @@ function updatePhysics(dt) {
   if (state.interaction) {
     state.speed = 0;
     updateTemperatures(dt, { throttle: 0, brake: 0, handbrake: 0 }, 0);
+    world.updateStopSequence(dt);
     state.interaction.timer -= dt;
+    const progress = clamp(1 - state.interaction.timer / state.interaction.duration, 0, 1);
+    $('cutscene-progress-fill').style.width = `${progress * 100}%`;
     if (state.interaction.timer <= 0) {
-      if (state.interaction.type === 'boarding') {
+      const interactionType = state.interaction.type;
+      world.endStopSequence();
+      hideStopCutscene();
+      if (interactionType === 'boarding') {
         state.pickupComplete = true;
         state.passengersOnboard = state.passengersWaiting;
         state.passengersWaiting = 0;
         world.setBusPassengers(state.passengersOnboard);
         world.setPickupPassengersVisible(false);
+        world.setStopHighlight('pickup', false);
+        world.setStopHighlight('destination', true);
         toast(`${state.passengersOnboard} PASSENGERS ON BOARD — DRIVE CAREFULLY`);
         setAlert('PASSENGERS ON BOARD — DELIVER THEM TO THE TERMINAL', 3.2);
-      } else if (state.interaction.type === 'unloading') {
+      } else if (interactionType === 'unloading') {
         state.passengersOnboard = 0;
         world.setBusPassengers(0);
         world.setTerminalPassengersVisible(true);
@@ -251,16 +300,39 @@ function updatePhysics(dt) {
   if (state.gearMode === 'D' && state.speed < -6.5) state.speed = -6.5;
   if (state.gearMode === 'R' && state.speed > 0.2 && throttle > 0) state.speed = 0;
 
-  // A spring-loaded steering column moves back toward centre; front wheels and steering wheel follow it.
-  const steerInput = input.right - input.left;
-  const targetSteer = steerInput * 0.52;
-  state.steering += (targetSteer - state.steering) * Math.min(1, dt * (steerInput ? 4.4 : 2.2));
-  const lateralVelocity = state.speed * Math.sin(state.steering) * 0.31;
+  // Progressive steering: A / LEFT always turns left, D / RIGHT turns right.
+  // The maximum road-wheel angle gets smaller as speed rises, just like a heavy coach.
+  // Positive steering is a left turn in this world coordinate system.
+  const steerInput = input.left - input.right;
+  const speedForSteering = Math.abs(state.speed);
+  const maxRoadWheelAngle = 0.53 / (1 + speedForSteering * 0.105);
+  const targetSteer = steerInput * maxRoadWheelAngle;
+  const steeringResponse = steerInput ? 7.2 : 2.25;
+  state.steering += (targetSteer - state.steering) * Math.min(1, dt * steeringResponse);
+
+  // Bicycle-model yaw rate. The route itself bends, so subtract the road's own
+  // heading change for this frame; this keeps the coach on curved roads unless
+  // the player deliberately steers away from the centre line.
+  const wheelBase = 6.35;
+  const yawRate = state.speed * Math.tan(state.steering) / wheelBase;
+  const distanceAhead = clamp(state.distance + state.speed * dt, 0, world.length);
+  const tangentNow = world.basisAt(clamp(state.distance / world.length, 0, 1)).tangent;
+  const tangentNext = world.basisAt(clamp(distanceAhead / world.length, 0, 1)).tangent;
+  const roadYawNow = Math.atan2(-tangentNow.x, -tangentNow.z);
+  const roadYawNext = Math.atan2(-tangentNext.x, -tangentNext.z);
+  const roadYawDelta = Math.atan2(Math.sin(roadYawNext - roadYawNow), Math.cos(roadYawNext - roadYawNow));
+  state.headingAngle = clamp(state.headingAngle + yawRate * dt - roadYawDelta, -0.78, 0.78);
+  // Translate along the coach's actual heading: no artificial sideways steering snap.
+  const lateralVelocity = -state.speed * Math.sin(state.headingAngle);
   const roadHalfWidth = state.currentRoute.roadHalfWidth || 4.95;
-  const shoulderLimit = roadHalfWidth + 1.9;
-  state.lateral = clamp(state.lateral + lateralVelocity * dt, -shoulderLimit - 1.2, shoulderLimit + 1.2);
-  if (Math.abs(state.lateral) > roadHalfWidth - 0.15) {
-    state.speed *= Math.max(0, 1 - dt * (Math.abs(state.lateral) > shoulderLimit ? 1.55 : 0.55));
+  const nextStopDistance = state.pickupComplete ? state.destinationDistance : state.pickupDistance;
+  const approachingStop = Math.abs(state.distance - nextStopDistance) < 92;
+  const targetParking = state.pickupComplete ? state.destinationParkingLateral : state.pickupParkingLateral;
+  const insideStopBay = approachingStop && Math.abs(state.lateral - targetParking) < 4.1;
+  const shoulderLimit = roadHalfWidth + (approachingStop ? 5.0 : 1.9);
+  state.lateral = clamp(state.lateral + lateralVelocity * dt, -shoulderLimit - 0.8, shoulderLimit + 0.8);
+  if (Math.abs(state.lateral) > roadHalfWidth - 0.15 && !insideStopBay) {
+    state.speed *= Math.max(0, 1 - dt * (Math.abs(state.lateral) > roadHalfWidth + 1.7 ? 1.55 : 0.55));
     if (Math.random() < dt * 0.42) setAlert('DANGER — BUS IS LEAVING THE ROAD', 2.1);
   }
   if (Math.abs(state.lateral) > shoulderLimit && Math.abs(state.speed) > 4.5) state.offroadTimer += dt;
@@ -271,16 +343,13 @@ function updatePhysics(dt) {
   if (state.distance <= 0 && state.speed < 0) { state.distance = 0; state.speed = 0; }
   else state.distance = clamp(state.distance, 0, world.length);
   // The terminal is a proper stop zone. You must unload passengers before the route pays out.
-  if (state.speed > 0 && state.distance >= state.destinationDistance) {
-    state.distance = state.destinationDistance;
-    state.speed = 0;
+  if (!state.destinationReached && state.speed > 0 && state.distance >= state.destinationDistance) {
+    // Reaching the terminal marks the destination, but the driver must still
+    // maneuver into its side bay. Do not freeze the coach in the main carriageway.
     state.destinationReached = true;
     world.setBrakeLights(true);
-    setAlert(state.pickupComplete ? 'TERMINAL ARRIVAL — PRESS E TO UNLOAD PASSENGERS' : 'NO PASSENGERS ON BOARD — REVERSE TO THE PICKUP STOP', 4);
-    toast(state.pickupComplete ? 'ARRIVED AT TERMINAL · PRESS E TO OPEN DOORS' : 'YOU MISSED THE PICKUP · SELECT R TO REVERSE');
-  }
-  if (state.destinationReached && state.distance < state.destinationDistance - 2) {
-    state.destinationReached = false; world.setBrakeLights(false);
+    setAlert('TERMINAL ARRIVAL — SLOW DOWN AND PULL INTO THE HIGHLIGHTED BAY', 4);
+    toast('TERMINAL AHEAD · STEER INTO THE YELLOW PARKING BOX');
   }
 
   state.routeTime += dt;
@@ -294,18 +363,34 @@ function updateStopHud() {
   let stopText = '';
   let checkpoint = '';
   let remaining = 0;
+  const nearTarget = (distance, target) => Math.abs(distance - target) <= 11;
   if (!state.pickupComplete) {
     const delta = state.pickupDistance - state.distance;
     remaining = Math.max(0, Math.ceil(Math.abs(delta)));
-    if (Math.abs(delta) <= 11) { stopText = Math.abs(state.speed) < 0.75 ? 'PRESS E · BOARD' : 'STOP BUS · BOARDING'; checkpoint = 'PASSENGER PICKUP'; }
-    else if (delta > 0) { stopText = 'PICKUP STOP AHEAD'; checkpoint = 'PASSENGER PICKUP'; }
-    else { stopText = 'MISSED STOP · REVERSE'; checkpoint = 'REVERSE TO PICKUP'; }
+    checkpoint = 'BUS STOP · PASSENGER PICKUP';
+    if (nearTarget(state.distance, state.pickupDistance)) {
+      const parked = Math.abs(state.lateral - state.pickupParkingLateral) <= 2.2;
+      const turnCue = state.pickupParkingLateral < state.lateral ? 'TURN LEFT INTO BAY' : 'TURN RIGHT INTO BAY';
+      stopText = parked ? (Math.abs(state.speed) < 0.75 ? 'PRESS E · BOARD PASSENGERS' : 'STOP IN THE YELLOW BAY') : turnCue;
+    } else if (delta > 0) {
+      const cue = state.pickupParkingLateral < state.lateral ? 'TURN LEFT' : 'TURN RIGHT';
+      stopText = delta < 92 ? `${cue} · BUS BAY AHEAD` : 'BUS STOP AHEAD · FOLLOW THE BEACON';
+    } else stopText = 'MISSED STOP · REVERSE';
   } else if (!state.destinationReached) {
     remaining = Math.max(0, Math.ceil(state.destinationDistance - state.distance));
-    stopText = remaining < 75 ? 'TERMINAL AHEAD · SLOW DOWN' : `${state.passengersOnboard} PASSENGERS ON BOARD`;
-    checkpoint = remaining < 75 ? 'DESTINATION TERMINAL' : state.currentRoute.checkpoint;
+    if (remaining < 115) {
+      const cue = state.destinationParkingLateral < state.lateral ? 'TURN LEFT' : 'TURN RIGHT';
+      stopText = `${cue} · TERMINAL BAY AHEAD`;
+    } else stopText = `${state.passengersOnboard} PASSENGERS ON BOARD`;
+    checkpoint = remaining < 115 ? 'TERMINAL · PASSENGER DROP-OFF' : state.currentRoute.checkpoint;
   } else {
-    remaining = 0; stopText = state.passengersOnboard ? 'PRESS E · UNLOAD' : 'PASSENGERS DELIVERED'; checkpoint = state.currentRoute.destination;
+    const delta = state.destinationDistance - state.distance;
+    remaining = Math.max(0, Math.ceil(Math.abs(delta)));
+    const parked = Math.abs(state.lateral - state.destinationParkingLateral) <= 2.2;
+    const turnCue = state.destinationParkingLateral < state.lateral ? 'TURN LEFT INTO TERMINAL BAY' : 'TURN RIGHT INTO TERMINAL BAY';
+    if (Math.abs(delta) > 7) stopText = delta < 0 ? 'MISSED TERMINAL · REVERSE TO BAY' : 'TERMINAL BAY AHEAD';
+    else stopText = parked ? (Math.abs(state.speed) < 0.75 ? 'PRESS E · UNLOAD PASSENGERS' : 'STOP IN THE TERMINAL BAY') : turnCue;
+    checkpoint = 'DESTINATION TERMINAL';
   }
   $('passenger-count').textContent = state.passengersOnboard;
   $('waiting-count').textContent = state.pickupComplete ? '0' : state.passengersWaiting;
@@ -329,7 +414,7 @@ function updateHud() {
   $('rpm-bar').style.width = `${clamp((rpmValue - 650) / 3300 * 100, 0, 100)}%`;
   $('speed-needle').style.transform = `rotate(${-135 + clamp(speedKmh / 100, 0, 1) * 270}deg)`;
   $('transmission-mode').textContent = state.gearMode === 'R' ? 'REVERSE' : 'DRIVE';
-  $('steering-indicator').style.transform = `translateX(${state.steering / 0.52 * 18}px)`;
+  $('steering-indicator').style.transform = `translateX(${state.steering / 0.53 * 21}px)`;
   $('hud-progress-label').textContent = `${Math.round(progress * 100)}%`;
   $('hud-progress').style.width = `${progress * 100}%`;
   const altitude = Math.round(420 + world.basisAt(progress).point.y * 7.4);
@@ -351,7 +436,18 @@ function updateHud() {
   $('engine-stall-overlay').classList.toggle('hidden', state.engineRunning);
   $('stall-temp').textContent = eTemp;
 
-  const driveMessage = state.interaction ? (state.interaction.type === 'boarding' ? 'PASSENGERS BOARDING' : 'PASSENGERS UNLOADING') : !state.engineRunning ? 'ENGINE COOLING DOWN' : state.brakeFailed ? 'BRAKE FAILURE — BE CAREFUL' : bTemp >= 155 ? 'BRAKES NEED A REST' : eTemp >= 105 ? 'ENGINE RUNNING HOT' : Math.abs(state.lateral) > (route.roadHalfWidth || 4.95) - 0.15 ? 'GET BACK ON THE ROAD' : state.destinationReached ? 'TERMINAL · OPEN DOORS' : Math.abs(state.speed) < 1 ? 'READY TO CLIMB' : state.gearMode === 'R' ? 'REVERSING — CHECK MIRRORS' : Math.abs(state.speed) < 7 ? 'PULLING UPHILL' : 'KEEP CLIMBING';
+  let driveMessage = 'KEEP CLIMBING';
+  if (state.interaction) driveMessage = state.interaction.type === 'boarding' ? 'PASSENGERS BOARDING' : 'PASSENGERS UNLOADING';
+  else if (!state.engineRunning) driveMessage = 'ENGINE COOLING DOWN';
+  else if (state.brakeFailed) driveMessage = 'BRAKE FAILURE — BE CAREFUL';
+  else if (bTemp >= 155) driveMessage = 'BRAKES NEED A REST';
+  else if (eTemp >= 105) driveMessage = 'ENGINE RUNNING HOT';
+  else if (state.destinationReached) driveMessage = 'TERMINAL · PARK IN THE BAY';
+  else if (Math.abs(state.lateral) > (route.roadHalfWidth || 4.95) - 0.15 && Math.abs(state.lateral - (state.pickupComplete ? state.destinationParkingLateral : state.pickupParkingLateral)) > 4.1) driveMessage = 'GET BACK ON THE ROAD';
+  else if (!state.pickupComplete) driveMessage = 'FOLLOW THE BUS STOP BEACON';
+  else if (state.gearMode === 'R') driveMessage = 'REVERSING — CHECK MIRRORS';
+  else if (Math.abs(state.speed) < 1) driveMessage = 'READY TO CLIMB';
+  else if (Math.abs(state.speed) < 7) driveMessage = 'PULLING UPHILL';
   $('drive-message').textContent = driveMessage;
   const lights = document.querySelectorAll('.drive-lights i');
   const load = Math.abs(state.speed) / 19.5;
@@ -382,6 +478,7 @@ function finishRoute() {
 }
 function pauseGame() {
   if (state.mode !== 'driving') return;
+  if (state.interaction) { toast('PLEASE WAIT UNTIL THE PASSENGER SCENE IS FINISHED'); return; }
   state.mode = 'paused'; clearInputs(); showScreen('pause');
 }
 function resumeGame() { if (state.mode !== 'paused') return; state.mode = 'driving'; showScreen(null); state.lastTime = performance.now(); }
@@ -438,6 +535,11 @@ $('sound-btn').addEventListener('click', () => {
 $('reverse-btn').addEventListener('click', toggleReverse);
 $('interact-btn').addEventListener('click', interactAtStop);
 $('horn-btn').addEventListener('click', honk);
+$('cutscene-skip').addEventListener('click', () => {
+  if (!state.interaction) return;
+  state.interaction.timer = 0.01;
+  toast('CUTSCENE SKIPPED');
+});
 
 const handled = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Escape','KeyC','KeyH','KeyR','KeyE']);
 window.addEventListener('keydown', (event) => {
@@ -467,11 +569,11 @@ function frame(now) {
   state.lastTime = now;
   if (state.mode === 'driving') {
     updatePhysics(dt);
-    if (state.mode === 'driving') { world.render(dt, state.distance, state.lateral, state.speed, state.steering); updateHud(); }
+    if (state.mode === 'driving') { world.render(dt, state.distance, state.lateral, state.speed, state.steering, state.headingAngle); updateHud(); }
   } else if (state.mode === 'paused') {
-    world.render(0, state.distance, state.lateral, 0, state.steering);
+    world.render(0, state.distance, state.lateral, 0, state.steering, state.headingAngle);
   } else if (state.mode === 'result' || state.mode === 'failed') {
-    world.render(0, state.distance, state.lateral, 0, state.steering);
+    world.render(0, state.distance, state.lateral, 0, state.steering, state.headingAngle);
   } else if (['menu', 'career', 'how'].includes(state.mode)) world.renderMenu(now);
   updateAudio();
 }

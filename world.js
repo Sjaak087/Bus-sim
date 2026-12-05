@@ -60,6 +60,10 @@ export class MountainWorld {
     this.cameraPosition = new THREE.Vector3();
     this._lastBusInfo = null;
     this.stopGroups = { pickup: null, destination: null };
+    this.stopSequence = null;
+    this.stopParking = { pickup: 0, destination: 0 };
+    this.pickupDistance = 110;
+    this.stopSide = -1;
     this.installResize();
   }
 
@@ -262,6 +266,7 @@ export class MountainWorld {
   }
 
   clearRoute() {
+    this.endStopSequence();
     while (this.routeGroup.children.length) {
       const child = this.routeGroup.children.pop();
       child.parent = null;
@@ -271,6 +276,7 @@ export class MountainWorld {
       });
     }
     this.stopGroups = { pickup: null, destination: null };
+    this.stopSequence = null;
   }
 
   buildRoute(route) {
@@ -292,8 +298,15 @@ export class MountainWorld {
     this.createCliffDetails(route);
     this.createDistantMountains(route);
     this.createTunnelOrBridge(route);
-    this.createBusStop(34, 'pickup', route, route.passengers || 12);
-    this.createBusStop(Math.max(0, this.length - 18), 'destination', route, route.passengers || 12);
+    this.stopSide = -(route.cliffSide || 1);
+    this.pickupDistance = clamp(this.length * 0.105, 98, 138);
+    const terminalDistance = Math.max(0, this.length - 24);
+    this.stopParking.pickup = this.stopSide * ((route.roadHalfWidth || 4.95) + 2.7);
+    this.stopParking.destination = this.stopSide * ((route.roadHalfWidth || 4.95) + 2.7);
+    this.createBusStop(this.pickupDistance, 'pickup', route, route.passengers || 12);
+    this.createBusStop(terminalDistance, 'destination', route, route.passengers || 12);
+    this.setStopHighlight('pickup', true);
+    this.setStopHighlight('destination', false);
     this.setBusPassengers(0);
     this.setDoorOpen(false);
     this.updateBusPosition(0, 0, 0, 0, true);
@@ -652,50 +665,129 @@ export class MountainWorld {
     const pants = mat(0x273b4a, 0.96);
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.23, 0.68, 9), shirt); torso.position.y = 1.02; person.add(torso);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), skin); head.position.y = 1.49; person.add(head);
+    const legs = [];
+    const arms = [];
     for (const dx of [-0.105, 0.105]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.62, 8), pants); leg.position.set(dx, 0.32, 0); person.add(leg);
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.54, 8), shirt); arm.position.set(dx * 2.2, 1.02, 0.02); arm.rotation.z = dx < 0 ? -0.18 : 0.18; person.add(arm);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.62, 8), pants);
+      leg.position.set(dx, 0.32, 0); person.add(leg); legs.push(leg);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.54, 8), shirt);
+      arm.position.set(dx * 2.2, 1.02, 0.02); arm.rotation.z = dx < 0 ? -0.18 : 0.18;
+      person.add(arm); arms.push(arm);
     }
+    person.userData.walkParts = { legs, arms };
     parent.add(person);
     return person;
+  }
+
+  makeStopSignTexture(title, subtitle) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#102b3a'; ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#e9b65b'; ctx.lineWidth = 12; ctx.strokeRect(8, 8, 496, 240);
+    ctx.fillStyle = '#f6f1df'; ctx.textAlign = 'center'; ctx.font = '900 64px Arial';
+    ctx.fillText(title, 256, 116);
+    ctx.fillStyle = '#e8b65b'; ctx.font = '700 27px Arial'; ctx.fillText(subtitle, 256, 174);
+    ctx.fillStyle = '#f6f1df'; ctx.font = '700 19px Arial'; ctx.fillText('MOUNTAIN BUS CAREER', 256, 216);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
   }
 
   createBusStop(distance, type, route, passengerCount = 12) {
     const t = clamp(distance / this.length, 0, 1);
     const { point, right, tangent } = this.basisAt(t);
-    const insideSide = -(route.cliffSide || 1);
+    const insideSide = this.stopSide;
+    const halfWidth = route.roadHalfWidth || 4.95;
     const group = new THREE.Group();
-    group.position.copy(point).addScaledVector(right, insideSide * ((route.roadHalfWidth || 4.95) + 4.7));
+    // The shelter is set back from the coach's parking lane. The bus can pull
+    // completely off the main road and stop with its passenger door beside the curb.
+    group.position.copy(point).addScaledVector(right, insideSide * (halfWidth + 5.35));
     group.rotation.y = Math.atan2(-tangent.x, -tangent.z);
-    const concrete = mat(0xaaa99a, 0.95);
-    const steel = mat(0x3f5054, 0.58, { metalness: 0.38 });
-    const roof = mat(type === 'destination' ? 0x343f43 : 0x55676a, 0.78);
-    this.addBox(group, concrete, [8.6, 0.22, 13], [0, -0.02, 0]);
-    for (const x of [-3.35, 3.35]) {
-      this.addBox(group, steel, [0.17, 2.9, 0.17], [x, 1.45, -1.0]);
-      this.addBox(group, steel, [0.17, 2.9, 0.17], [x, 1.45, 4.8]);
+
+    const asphalt = mat(0x454c4b, 0.96);
+    const curb = mat(0xb9b8a8, 0.9);
+    const yellow = mat(0xe4b34f, 0.62, { emissive: 0x5a3710, emissiveIntensity: 0.18 });
+    const steel = mat(0x41535a, 0.48, { metalness: 0.48 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x80a7ac, roughness: 0.2, metalness: 0.12, transparent: true, opacity: 0.36, side: THREE.DoubleSide });
+    const roof = mat(type === 'destination' ? 0x344c50 : 0x3e5b61, 0.46, { metalness: 0.38 });
+    const shelterX = -insideSide * 3.65;
+
+    // Large, connected pull-in bay: dark asphalt, curb, painted bay outline and zebra access.
+    this.addBox(group, asphalt, [13.0, 0.20, 22.0], [0, -0.01, 0], false);
+    this.addBox(group, curb, [13.1, 0.22, 0.30], [0, 0.02, -10.8], false);
+    this.addBox(group, curb, [13.1, 0.22, 0.30], [0, 0.02, 10.8], false);
+    for (const x of [-6.25, 6.25]) this.addBox(group, yellow, [0.12, 0.035, 20.8], [x, 0.12, 0], false);
+    // Bus stopping box is aligned with the route-side doors.
+    const bayX = -insideSide * 2.7;
+    this.addBox(group, yellow, [3.2, 0.035, 12.6], [bayX, 0.13, 0], false);
+    // Large chevrons make the actual pull-in direction unmistakable from the road.
+    for (let i = 0; i < 3; i++) {
+      const arrowZ = -7.0 + i * 3.1;
+      const chevron = this.addBox(group, yellow, [0.20, 0.04, 1.75], [bayX, 0.15, arrowZ], false);
+      chevron.rotation.y = Math.PI / 4;
+      const chevron2 = this.addBox(group, yellow, [0.20, 0.04, 1.75], [bayX + 0.9, 0.15, arrowZ + 0.9], false);
+      chevron2.rotation.y = -Math.PI / 4;
     }
-    this.addBox(group, roof, [7.2, 0.26, 7.2], [0, 3.05, 1.8]);
-    this.addBox(group, mat(0x304348, 0.4, { metalness: 0.2 }), [6.4, 1.55, 0.09], [0, 1.63, -1.0]);
-    this.addBox(group, steel, [4.1, 0.22, 0.75], [0, 0.52, 2.3]);
-    this.addBox(group, mat(0xd2a44d, 0.6), [0.18, 1.75, 0.18], [4.8, 0.87, -4.7]);
-    this.addBox(group, mat(0xe2e1d4, 0.8), [1.55, 1.0, 0.14], [4.8, 2.16, -4.7]);
-    this.addBox(group, mat(0xc34c36, 0.72), [0.92, 0.12, 0.17], [4.8, 2.32, -4.78]);
+    for (let i = 0; i < 7; i++) {
+      this.addBox(group, mat(0xe8e5d8, 0.92), [0.18, 0.035, 1.05], [insideSide * (-0.1) + (i - 3) * 0.39, 0.14, 8.15], false);
+    }
+    this.addBox(group, curb, [6.8, 0.20, 0.24], [shelterX, 0.11, -1.1], false);
+
+    // Detailed passenger shelter with glass walls, roof, bench and route board.
+    for (const x of [shelterX - 2.0, shelterX + 2.0]) {
+      for (const z of [-3.6, 2.8]) this.addBox(group, steel, [0.16, 3.15, 0.16], [x, 1.58, z]);
+    }
+    this.addBox(group, roof, [5.35, 0.30, 7.25], [shelterX, 3.20, -0.35]);
+    this.addBox(group, glass, [0.08, 2.45, 5.85], [shelterX - 1.94, 1.65, -0.35], false);
+    this.addBox(group, glass, [0.08, 2.45, 5.85], [shelterX + 1.94, 1.65, -0.35], false);
+    this.addBox(group, steel, [4.1, 0.19, 0.65], [shelterX, 0.78, 1.45]);
+    this.addBox(group, steel, [4.05, 0.14, 0.18], [shelterX, 1.42, 1.65]);
+    for (let i = 0; i < 5; i++) this.addBox(group, mat(0x9ca9a6, 0.72, { metalness: 0.45 }), [0.06, 0.06, 0.10], [shelterX - 1.72 + i * 0.86, 0.91, 1.45], false);
+
+    // A tall, readable roadside sign and illuminated beacon make the stop visible from far away.
+    const signX = -insideSide * 5.15;
+    this.addBox(group, steel, [0.16, 3.75, 0.16], [signX, 1.88, -7.0]);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.55, 1.78), new THREE.MeshStandardMaterial({ map: this.makeStopSignTexture(type === 'pickup' ? 'BUS STOP' : 'TERMINAL', type === 'pickup' ? 'PASSENGER PICKUP' : 'DROP-OFF POINT'), roughness: 0.58, side: THREE.DoubleSide, emissive: 0x263e48, emissiveIntensity: 0.22 }));
+    sign.position.set(signX, 3.05, -7.0); sign.rotation.y = insideSide * -0.16; group.add(sign);
+    const signLamp = new THREE.PointLight(0xffd18a, 14, 22, 2);
+    signLamp.position.set(signX, 4.15, -7); group.add(signLamp);
+
+    // Floating route beacon, illuminated ring and down-pointing arrow are the gameplay highlight.
+    const marker = new THREE.Group();
+    marker.position.set(bayX, 0.25, -9.0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.10, 10, 42), new THREE.MeshStandardMaterial({ color: 0xffc15b, emissive: 0xc07b22, emissiveIntensity: 1.15, metalness: 0.22, roughness: 0.3 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; marker.add(ring);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.35, 7.4, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0xffca69, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+    beam.position.y = 4.0; marker.add(beam);
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.45, 4), new THREE.MeshStandardMaterial({ color: 0xffd27b, emissive: 0x9a5516, emissiveIntensity: 1.1, roughness: 0.32 }));
+    arrow.rotation.x = Math.PI; arrow.position.y = 8.25; marker.add(arrow);
+    const halo = new THREE.PointLight(0xffbf5d, 15, 18, 2); halo.position.y = 3.8; marker.add(halo);
+    marker.userData = { ring, beam, arrow, halo, baseY: marker.position.y, phase: type === 'pickup' ? 0 : 1.7 };
+    group.add(marker);
+
     if (type === 'destination') {
-      this.addBox(group, mat(0x7c8984, 0.86), [5.8, 2.1, 3.3], [0, 1.05, 6.5]);
-      this.addBox(group, mat(0x33474b, 0.42), [3.6, 1.15, 0.08], [0, 1.44, 4.82]);
-      this.addBox(group, mat(0xd9b46b, 0.7), [2.0, 0.14, 0.08], [0, 2.05, 4.77]);
+      const building = mat(0x7d8d85, 0.82);
+      this.addBox(group, building, [7.6, 3.2, 4.2], [shelterX, 1.6, 6.6]);
+      this.addBox(group, mat(0x293d43, 0.45), [3.8, 1.75, 0.09], [shelterX, 1.62, 4.48]);
+      this.addBox(group, yellow, [2.4, 0.15, 0.10], [shelterX, 2.45, 4.40]);
+      this.addBox(group, steel, [2.7, 0.18, 0.15], [shelterX, 0.85, 4.38]);
     }
+
     const people = new THREE.Group(); group.add(people);
     const colors = [0x36566c, 0x8a583e, 0x4e7258, 0x6c5a80, 0x9b7a3d, 0x52636c];
     if (type === 'pickup') {
       const visible = Math.min(7, Math.max(4, Math.ceil(passengerCount / 4)));
-      for (let i = 0; i < visible; i++) this.createHuman(people, -2.5 + (i % 4) * 1.45, 0.12, -2.7 + Math.floor(i / 4) * 2.2, colors[i % colors.length], 0.86);
+      for (let i = 0; i < visible; i++) this.createHuman(people, shelterX - 1.8 + (i % 3) * 1.7, 0.12, -1.5 + Math.floor(i / 3) * 2.05, colors[i % colors.length], 0.86);
     } else {
-      for (let i = 0; i < 6; i++) this.createHuman(people, -2.9 + (i % 3) * 2.6, 0.12, -1.6 + Math.floor(i / 3) * 2.0, colors[(i + 2) % colors.length], 0.86);
+      for (let i = 0; i < 6; i++) this.createHuman(people, shelterX - 2.0 + (i % 3) * 2.0, 0.12, -1.6 + Math.floor(i / 3) * 2.0, colors[(i + 2) % colors.length], 0.86);
       people.visible = false;
     }
     group.userData.people = people;
+    group.userData.insideSide = insideSide;
+    group.userData.marker = marker;
+    group.userData.parkingLateral = this.stopParking[type];
+    group.userData.type = type;
     this.routeGroup.add(group);
     this.stopGroups[type] = group;
   }
@@ -720,6 +812,94 @@ export class MountainWorld {
     }
   }
 
+  startStopSequence(type, duration = 5.8, passengerCount = 8) {
+    this.endStopSequence();
+    const stop = this.stopGroups[type === 'boarding' ? 'pickup' : 'destination'];
+    if (!stop) return;
+    this.scene.updateMatrixWorld(true);
+    const insideSide = stop.userData.insideSide || this.stopSide;
+    // The parking bay is beside the bus's near-side passenger door. The local
+    // vehicle-side sign is opposite the road-offset sign used by the stop group.
+    const doorSide = -insideSide;
+    const sequence = { type, duration, elapsed: 0, actors: [], side: doorSide, insideSide, previousCameraMode: this.cameraMode };
+    const doorStart = this.bus.root.localToWorld(new THREE.Vector3(doorSide * 1.58, 0.10, 1.95));
+    const palette = [0x36566c, 0x8a583e, 0x4e7258, 0x6c5a80, 0x9b7a3d, 0x52636c, 0x9b5b4a, 0x527b83];
+
+    if (type === 'boarding') {
+      const people = stop.userData.people;
+      people.visible = true;
+      const candidates = [...people.children].slice(0, Math.min(people.children.length, Math.max(4, Math.min(8, passengerCount))));
+      candidates.forEach((actor, index) => {
+        this.scene.attach(actor); // preserve world position as the passenger leaves the shelter
+        const start = actor.position.clone();
+        const target = doorStart.clone().add(new THREE.Vector3((index % 2) * 0.22, 0, (index % 3 - 1) * 0.45));
+        sequence.actors.push({ actor, start, target, delay: index * 0.42, travel: Math.max(1.7, duration - index * 0.42 - 0.15), removeAtEnd: true });
+      });
+    } else {
+      const people = stop.userData.people;
+      people.visible = false;
+      const count = Math.max(4, Math.min(8, passengerCount));
+      for (let i = 0; i < count; i++) {
+        const actor = this.createHuman(this.scene, doorStart.x, doorStart.y, doorStart.z, palette[i % palette.length], 0.86);
+        const shelterX = -insideSide * 3.65;
+        const targetLocal = new THREE.Vector3(shelterX + (i % 3 - 1) * 1.25, 0.12, -1.6 + Math.floor(i / 3) * 2.0);
+        const target = stop.localToWorld(targetLocal);
+        sequence.actors.push({ actor, start: doorStart.clone().add(new THREE.Vector3(0, 0, (i % 3 - 1) * 0.18)), target, delay: i * 0.30, travel: Math.max(1.6, duration - i * 0.30 - 0.15), removeAtEnd: true });
+      }
+    }
+    this.stopSequence = sequence;
+    this.cameraMode = 2;
+  }
+
+  updateStopSequence(delta) {
+    const sequence = this.stopSequence;
+    if (!sequence) return 0;
+    sequence.elapsed = Math.min(sequence.duration, sequence.elapsed + delta);
+    const progress = sequence.elapsed / sequence.duration;
+    for (const item of sequence.actors) {
+      const t = clamp((sequence.elapsed - item.delay) / item.travel, 0, 1);
+      const eased = t * t * (3 - 2 * t);
+      item.actor.position.lerpVectors(item.start, item.target, eased);
+      const walking = t > 0.02 && t < 1;
+      item.actor.position.y += walking ? Math.abs(Math.sin(sequence.elapsed * 8.5 + item.delay)) * 0.10 : 0;
+      if (walking) {
+        item.actor.rotation.y = Math.atan2(item.target.x - item.start.x, item.target.z - item.start.z);
+        const gait = Math.sin(sequence.elapsed * 8.5 + item.delay) * 0.48;
+        const limbs = item.actor.userData.walkParts;
+        if (limbs) {
+          limbs.legs[0].rotation.x = gait; limbs.legs[1].rotation.x = -gait;
+          limbs.arms[0].rotation.x = -gait * 0.72; limbs.arms[1].rotation.x = gait * 0.72;
+        }
+      } else {
+        const limbs = item.actor.userData.walkParts;
+        if (limbs) {
+          limbs.legs.forEach(part => { part.rotation.x = 0; });
+          limbs.arms.forEach(part => { part.rotation.x = 0; });
+        }
+      }
+      if (t >= 1) item.actor.visible = false;
+    }
+    return progress;
+  }
+
+  endStopSequence() {
+    if (!this.stopSequence) return;
+    const sequence = this.stopSequence;
+    for (const item of sequence.actors) {
+      if (item.actor.parent) item.actor.parent.remove(item.actor);
+      item.actor.visible = false;
+      item.actor.traverse(object => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) {
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          for (const material of materials) material.dispose();
+        }
+      });
+    }
+    this.cameraMode = sequence.previousCameraMode ?? 0;
+    this.stopSequence = null;
+  }
+
   setBusPassengers(count) {
     this.bus.passengerCount = Math.max(0, count | 0);
     this.bus.passengerGroups.forEach((group, index) => { group.visible = index < Math.min(8, this.bus.passengerCount); });
@@ -731,6 +911,11 @@ export class MountainWorld {
 
   setTerminalPassengersVisible(visible) {
     if (this.stopGroups.destination?.userData.people) this.stopGroups.destination.userData.people.visible = Boolean(visible);
+  }
+
+  setStopHighlight(type, active) {
+    const stop = this.stopGroups[type];
+    if (stop?.userData.marker) stop.userData.marker.visible = Boolean(active);
   }
 
   setDoorOpen(open) {
@@ -746,7 +931,7 @@ export class MountainWorld {
     this.bus.rearLampMaterial.color.set(active ? 0xff4031 : 0xf13e30);
   }
 
-  updateBusPosition(distance, lateral = 0, speed = 0, steering = 0, snapCamera = false) {
+  updateBusPosition(distance, lateral = 0, speed = 0, steering = 0, snapCamera = false, headingOffset = 0) {
     if (!this.curve) return null;
     const t = clamp(distance / this.length, 0, 1);
     const { point, tangent, right } = this.basisAt(t);
@@ -755,13 +940,14 @@ export class MountainWorld {
     const yaw = Math.atan2(-tangent.x, -tangent.z);
     const pitch = Math.asin(clamp(tangent.y, -0.8, 0.8));
     this.bus.root.position.copy(busPos);
-    const steeringYaw = steering * Math.sign(speed) * clamp(Math.abs(speed) * 0.015, 0, 0.18);
-    this.bus.root.rotation.set(pitch, yaw + steeringYaw, clamp(-steering * Math.abs(speed) * 0.002, -0.075, 0.075), 'YXZ');
+    // Positive steering is LEFT, matching A / ArrowLeft. The bus body yaws
+    // into the turn while the front wheels and multi-turn steering wheel animate.
+    this.bus.root.rotation.set(pitch, yaw + headingOffset, clamp(headingOffset * 0.18, -0.12, 0.12), 'YXZ');
     for (const wheel of this.bus.wheels) {
       wheel.group.rotation.x = distance / 0.59;
-      if (wheel.front) wheel.pivot.rotation.y = steering * (wheel.side > 0 ? 1 : 1);
+      if (wheel.front) wheel.pivot.rotation.y = steering;
     }
-    this.bus.steeringPivot.rotation.z = -steering * 1.65;
+    this.bus.steeringPivot.rotation.z = steering * 15.5;
     this.bus.doorCurrent += (this.bus.doorTarget - this.bus.doorCurrent) * 0.12;
     this.bus.doorPivots.forEach((door, index) => { door.rotation.y = this.bus.doorCurrent * (index === 0 ? 0.95 : -0.95); });
     this._lastBusInfo = { point, tangent, right, busPos, t };
@@ -779,6 +965,20 @@ export class MountainWorld {
     if (!this._lastBusInfo) return;
     const { busPos, tangent, right } = this._lastBusInfo;
     const dt = Math.min(delta, 0.05);
+    if (this.stopSequence) {
+      const side = right.clone().multiplyScalar(this.stopSequence.side);
+      const desired = busPos.clone()
+        .addScaledVector(side, 10.8)
+        .addScaledVector(tangent, -5.8)
+        .add(new THREE.Vector3(0, 5.8, 0));
+      const look = busPos.clone()
+        .addScaledVector(side, 1.5)
+        .addScaledVector(tangent, 1.2)
+        .add(new THREE.Vector3(0, 1.85, 0));
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 3.4));
+      this.camera.lookAt(look);
+      return;
+    }
     if (this.cameraMode === 1) {
       const desired = busPos.clone().addScaledVector(tangent, 1.35).add(new THREE.Vector3(0, 2.58, 0)).addScaledVector(right, -0.52);
       const look = busPos.clone().addScaledVector(tangent, 42).add(new THREE.Vector3(0, 2.2, 0));
@@ -794,8 +994,24 @@ export class MountainWorld {
     }
   }
 
-  render(delta, distance, lateral, speed, steering = 0) {
-    this.updateBusPosition(distance, lateral, speed, steering, false);
+  updateStopMarkers(delta) {
+    this.stopMarkerTime += delta;
+    for (const stop of Object.values(this.stopGroups)) {
+      const marker = stop?.userData.marker;
+      if (!marker || !marker.visible) continue;
+      const data = marker.userData;
+      const pulse = 0.5 + 0.5 * Math.sin(this.stopMarkerTime * 2.7 + data.phase);
+      marker.position.y = data.baseY + 0.32 + pulse * 0.58;
+      data.ring.rotation.z += delta * 0.38;
+      data.arrow.rotation.y = Math.sin(this.stopMarkerTime * 1.7 + data.phase) * 0.22;
+      data.halo.intensity = 9 + pulse * 8;
+      data.beam.material.opacity = 0.09 + pulse * 0.07;
+    }
+  }
+
+  render(delta, distance, lateral, speed, steering = 0, headingOffset = 0) {
+    this.updateBusPosition(distance, lateral, speed, steering, false, headingOffset);
+    this.updateStopMarkers(delta);
     this.updateCamera(delta, speed);
     this.renderer.render(this.scene, this.camera);
   }
