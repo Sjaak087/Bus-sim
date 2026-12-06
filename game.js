@@ -1,5 +1,5 @@
-import { MountainWorld } from './world.js';
-import { ROUTES } from './routes.js';
+import { MountainWorld } from './world.js?v=20261206-cockpit-v2';
+import { ROUTES } from './routes.js?v=20261206-cockpit-v2';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -210,7 +210,7 @@ function updateTemperatures(dt, input, movingSpeed) {
   // Brake friction only creates heat while the bus is actually moving. Holding a pedal at a standstill cannot cook the brakes.
   const brakePressure = Math.max(input.brake, input.handbrake * 0.92);
   const frictionSpeed = Math.max(0, Math.abs(movingSpeed) - 0.35);
-  const brakeHeat = brakePressure * frictionSpeed * (0.45 + frictionSpeed * 0.028) * 4.0;
+  const brakeHeat = brakePressure * frictionSpeed * (0.45 + frictionSpeed * 0.028) * 5.0;
   const brakeCooling = Math.abs(movingSpeed) > 0.5 ? 1.7 + Math.abs(movingSpeed) * 0.13 : 4.4;
   state.brakeTemp = clamp(state.brakeTemp + (brakeHeat - brakeCooling) * dt, 30, 290);
   state.peakBrake = Math.max(state.peakBrake, state.brakeTemp);
@@ -428,6 +428,7 @@ function updateHud() {
   $('brake-warning').textContent = state.brakeFailed ? 'BRAKES FAILED — COOLING' : bTemp >= 180 ? 'BRAKE FAILURE IMMINENT' : 'BRAKE TEMPERATURE HIGH';
 
   const eTemp = Math.round(state.engineTemp);
+  world.setDashboardTelemetry({ speed: speedKmh, rpm: rpmValue, gear: gearText, brakeTemp: bTemp, engineTemp: eTemp, engineRunning: state.engineRunning, brakeFailed: state.brakeFailed });
   $('engine-temp').textContent = eTemp; $('engine-bar').style.width = `${clamp(eTemp / 140 * 100, 0, 100)}%`;
   $('engine-card').className = `temp-card engine-card ${eTemp >= 108 || !state.engineRunning ? 'danger' : eTemp >= 96 ? 'warning' : ''}`;
   $('engine-status').textContent = !state.engineRunning ? 'STOPPED' : eTemp >= 112 ? 'CRITICAL' : eTemp >= 96 ? 'HOT' : 'NORMAL';

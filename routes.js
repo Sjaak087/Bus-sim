@@ -49,13 +49,15 @@ const levelData = [
 ];
 
 export const ROUTES = levelData.map((data, index) => {
-  const [name, subtitle, destination, nominalDistance, difficulty, reward, passengers, scenery, surface, roadHalfWidth, guardrails, cliffSide, turns, grade, swing, waveRatio, phase] = data;
+  const [name, subtitle, destination, nominalDistance, difficulty, reward, passengers, scenery, surface, baseRoadHalfWidth, guardrails, cliffSide, turns, grade, swing, waveRatio, phase] = data;
   const id = index + 1;
+  const roadHalfWidth = id <= 2 ? baseRoadHalfWidth : Math.max(2.85, baseRoadHalfWidth * (0.94 - Math.min(0.12, id * 0.004)));
   // Convert the route's nominal horizontal length into a real 3D profile.
   // Each profile oscillates between climbs and descents instead of being flat.
-  const climb = nominalDistance * grade * 0.19;
-  const wave = nominalDistance * Math.min(0.008, waveRatio * 0.2);
-  const level = { id, distance: nominalDistance, climb, wave, turns, swing, phase, valleyDrop: id >= 7 ? nominalDistance * (0.012 + (id % 4) * 0.003) : nominalDistance * 0.006 };
+  const challenge = id <= 2 ? 1 : 1.24 + Math.min(0.28, id * 0.011);
+  const climb = nominalDistance * grade * 0.19 * challenge;
+  const wave = nominalDistance * Math.min(0.0105, waveRatio * 0.235 * challenge);
+  const level = { id, distance: nominalDistance, climb, wave, turns: turns * (id <= 2 ? 1 : 1.18 + Math.min(0.24, id * 0.009)), swing: swing * (id <= 2 ? 1 : 1.16 + Math.min(0.22, id * 0.008)), phase, valleyDrop: id >= 7 ? nominalDistance * (0.012 + (id % 4) * 0.003) : nominalDistance * 0.006 };
   const points = buildPoints(level);
   const measuredDistance = points.slice(1).reduce((sum, point, i) => {
     const previous = points[i];

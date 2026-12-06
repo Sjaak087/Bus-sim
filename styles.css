@@ -54,3 +54,7 @@
 .cutscene-skip{position:absolute;right:4%;bottom:5.5vh;padding:11px 15px;border:1px solid rgba(255,255,255,.36);background:rgba(8,18,24,.78);color:#fff;font-size:8px;font-weight:900;letter-spacing:1.8px;cursor:pointer}
 .cutscene-skip:hover{background:var(--orange);color:#17232a;border-color:var(--orange)}
 @media(max-width:600px){.cutscene-content{bottom:21%;width:94vw;padding:15px 10px}.cutscene-content p{font-size:10px}.cutscene-kicker{font-size:7px}.cutscene-skip{right:12px;bottom:10vh;padding:9px 11px;font-size:7px}.cutscene-letterbox{height:6vh;min-height:30px}}
+
+/* Cockpit visibility: disable the menu-grade cinematic vignette while driving from the cab. */
+#game-shell.cockpit-view .vignette{background:linear-gradient(0deg,rgba(5,11,15,.10),transparent 24%,rgba(5,11,15,.035));}
+#game-shell.cockpit-view .grain{opacity:.018;}

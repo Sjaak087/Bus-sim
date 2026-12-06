@@ -50,3 +50,16 @@ A standalone 3D mountain-coach career game for GitHub Pages. It does not use Fir
 ## Runtime requirements
 
 The game is a browser-based ES module project. Three.js is loaded from the jsDelivr CDN (`three@0.170.0`), so the player needs internet access while opening the game. Google Fonts are optional; system fonts are used as fallbacks. No Firebase credentials or server setup are required.
+
+
+## Realistic cockpit update (2026-12-06)
+
+- The C camera toggle now uses a proper driver's eye position inside the cab.
+- The steering wheel, dash and windshield remain visible in the foreground while the road is framed through a clearer windshield.
+- A live instrument display shows speed, gear, RPM, brake temperature and engine temperature.
+- The cockpit now includes a layered padded dashboard, metallic trim, vents, control switches, climate knobs, gear selector, steering-column stalks, A-pillars, sun visors, rear-view mirror and windshield wipers.
+- Windshield tint has been reduced and the dark menu vignette is softened in cockpit view so the road is easier to see.
+- Fixed an invalid destructuring expression in `routes.js` that prevented the route module from loading.
+- Updated module query versions to avoid stale GitHub Pages browser caches after replacement.
+
+The game still uses chunk streaming and capped 1080p-equivalent rendering; the cockpit detail is kept low-poly to avoid adding a large shadow or post-processing cost.

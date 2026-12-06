@@ -112,7 +112,7 @@ export class MountainWorld {
     const dark = mat(0x1b262a, 0.82);
     const rubber = mat(0x111618, 0.98);
     const metal = mat(0x9aa6a5, 0.42, { metalness: 0.7 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x294752, roughness: 0.14, metalness: 0.26, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x64858a, roughness: 0.12, metalness: 0.18, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
     const lamp = new THREE.MeshStandardMaterial({ color: 0xffe5a5, emissive: 0xffb94d, emissiveIntensity: 1.7, roughness: 0.24 });
     const redLamp = new THREE.MeshStandardMaterial({ color: 0xf13e30, emissive: 0xa62214, emissiveIntensity: 0.4 });
 
@@ -167,6 +167,26 @@ export class MountainWorld {
     this.addBox(root, metal, [2.82, 0.22, 0.18], [0, 0.82, -4.06]);
     this.addBox(root, metal, [2.82, 0.22, 0.18], [0, 0.82, 4.06]);
 
+    // Refined exterior coach livery, reflective belt line and side marker lamps.
+    const reflective = mat(0xd8d7c8, 0.34, { metalness: 0.62, emissive: 0x141817, emissiveIntensity: 0.18 });
+    const accent = mat(0x26373a, 0.58, { metalness: 0.32 });
+    const sideMarker = new THREE.MeshStandardMaterial({ color: 0xffc56e, emissive: 0xe68c2b, emissiveIntensity: 1.1, roughness: 0.25 });
+    for (const side of [-1, 1]) {
+      this.addBox(root, reflective, [0.035, 0.065, 7.18], [side * 1.455, 1.72, 0], false);
+      this.addBox(root, accent, [0.04, 0.045, 7.28], [side * 1.46, 1.57, 0], false);
+      for (const z of [-2.7, -0.95, 0.85, 2.65]) {
+        const marker = this.addBox(root, sideMarker, [0.055, 0.085, 0.16], [side * 1.475, 1.1, z], false);
+        marker.material = sideMarker;
+      }
+    }
+    // Front grille slats and an illuminated route/destination display.
+    const grilleMetal = mat(0x758384, 0.38, { metalness: 0.72 });
+    for (let i = 0; i < 6; i++) this.addBox(root, grilleMetal, [1.03, 0.022, 0.025], [0, 1.56 + i * 0.055, -4.125], false);
+    this.addBox(root, dark, [1.08, 0.19, 0.055], [0, 3.56, -4.04], false);
+    this.addBox(root, mat(0x4c8f89, 0.28, { emissive: 0x174d45, emissiveIntensity: 0.9 }), [0.92, 0.115, 0.018], [0, 3.56, -4.076], false);
+    this.addBox(root, metal, [0.42, 0.08, 0.045], [0, 0.69, -4.13], false);
+    this.addBox(root, dark, [0.32, 0.055, 0.018], [0, 0.69, -4.16], false);
+
     // Roof-mounted air conditioning and roof marker lights.
     this.addBox(root, dark, [1.45, 0.28, 1.38], [0, 3.9, 0.65]);
     this.addBox(root, metal, [1.5, 0.06, 0.75], [0, 4.08, 0.65], false);
@@ -200,35 +220,120 @@ export class MountainWorld {
       }
     }
 
-    // Cab dashboard, instruments, driver seat, steering column and rotating wheel.
+    // Detailed coach cockpit: layered padded dash, real steering wheel, displays,
+    // ventilation, switches, stalks, a centre console and windshield hardware.
     const dashboard = new THREE.Group();
-    dashboard.position.set(0, 0, 0);
     root.add(dashboard);
-    this.addBox(dashboard, dark, [2.5, 0.24, 0.78], [0, 2.12, -3.12]);
-    this.addBox(dashboard, mat(0x303d40, 0.4, { metalness: 0.35 }), [0.9, 0.18, 0.18], [-0.62, 2.28, -3.26]);
+    const dashVinyl = mat(0x222d30, 0.94);
+    const dashSoft = mat(0x303b3e, 0.88);
+    const trim = mat(0x82908e, 0.34, { metalness: 0.72 });
+    const blackGlass = mat(0x071318, 0.24, { metalness: 0.18 });
+    const buttonAmber = new THREE.MeshStandardMaterial({ color: 0xffb84f, emissive: 0xa34d0e, emissiveIntensity: 0.55, roughness: 0.38 });
+    const buttonGreen = new THREE.MeshStandardMaterial({ color: 0x8ce0b0, emissive: 0x145f35, emissiveIntensity: 0.5, roughness: 0.38 });
+    this.addBox(dashboard, dashVinyl, [2.62, 0.28, 0.88], [0, 2.09, -3.1]);
+    this.addBox(dashboard, dashSoft, [2.58, 0.075, 0.84], [0, 2.265, -3.1]);
+    this.addBox(dashboard, trim, [2.48, 0.035, 0.045], [0, 2.19, -3.53], false);
+    // Driver instrument binnacle with a readable, live digital coach display.
+    this.addBox(dashboard, dark, [1.0, 0.56, 0.13], [-0.59, 2.69, -3.54]);
+    this.addBox(dashboard, trim, [0.92, 0.47, 0.026], [-0.59, 2.69, -3.625], false);
+    const instrumentCanvas = document.createElement('canvas');
+    instrumentCanvas.width = 512; instrumentCanvas.height = 256;
+    const instrumentCtx = instrumentCanvas.getContext('2d');
+    const instrumentTexture = new THREE.CanvasTexture(instrumentCanvas);
+    instrumentTexture.colorSpace = THREE.SRGBColorSpace;
+    const instrumentScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.405), new THREE.MeshBasicMaterial({ map: instrumentTexture, toneMapped: false }));
+    instrumentScreen.position.set(-0.59, 2.69, -3.642); dashboard.add(instrumentScreen);
+    // Three recessed analogue air/pressure dials remain visible beside the LCD.
+    const dialMaterial = mat(0x101a1e, 0.36, { metalness: 0.2 });
+    const dialNeedles = [];
+    for (let i = 0; i < 3; i++) {
+      const x = 0.12 + i * 0.25;
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.048, 28), trim);
+      bezel.rotation.x = Math.PI / 2; bezel.position.set(x, 2.31, -3.43); dashboard.add(bezel);
+      const face = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.087, 0.052, 28), dialMaterial);
+      face.rotation.x = Math.PI / 2; face.position.set(x, 2.31, -3.46); dashboard.add(face);
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.074, 0.014), mat(0xffc36d, 0.35, { emissive: 0x8b4212, emissiveIntensity: 0.7 }));
+      needle.position.set(x, 2.345, -3.493); dashboard.add(needle); dialNeedles.push(needle);
+      for (let tick = 0; tick < 8; tick++) {
+        const angle = -Math.PI * 0.82 + tick / 7 * Math.PI * 1.64;
+        const mark = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.018, 0.009), trim);
+        mark.position.set(x + Math.sin(angle) * 0.067, 2.31 + Math.cos(angle) * 0.067, -3.493);
+        mark.rotation.z = -angle; dashboard.add(mark);
+      }
+    }
+    // Driver's steering assembly, leather rim and three metal spokes.
     const steeringPivot = new THREE.Group();
     steeringPivot.position.set(-0.69, 2.37, -3.14);
     dashboard.add(steeringPivot);
-    const steeringRing = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 10, 28), dark);
+    const steeringRing = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.042, 12, 40), dark);
     steeringPivot.add(steeringRing);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.085, 16), metal);
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.009, 7, 36), mat(0x596568, 0.5, { metalness: 0.35 }));
+    steeringPivot.add(innerRing);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.09, 20), trim);
     hub.rotation.x = Math.PI / 2; steeringPivot.add(hub);
+    const hubBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.094, 20), dark);
+    hubBadge.rotation.x = Math.PI / 2; steeringPivot.add(hubBadge);
     for (let i = 0; i < 3; i++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.035, i === 0 ? 0.46 : 0.3, 0.035), metal);
-      spoke.position.y = i === 0 ? 0 : (i === 1 ? 0.105 : -0.105);
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.045, i === 0 ? 0.48 : 0.34, 0.04), trim);
+      spoke.position.y = i === 0 ? 0 : (i === 1 ? 0.11 : -0.11);
       spoke.rotation.z = i === 0 ? 0 : (i === 1 ? -0.88 : 0.88);
       steeringPivot.add(spoke);
     }
-    // Gauge pods and a gear selector.
+    // Centre console, radio, climate controls and tactile switches.
+    this.addBox(dashboard, dashVinyl, [0.94, 0.68, 0.72], [0.78, 1.88, -2.91]);
+    this.addBox(dashboard, trim, [0.78, 0.42, 0.035], [0.78, 2.03, -3.285], false);
+    this.addBox(dashboard, blackGlass, [0.67, 0.18, 0.025], [0.78, 2.105, -3.31], false);
+    this.addBox(dashboard, mat(0x477f83, 0.32, { emissive: 0x143638, emissiveIntensity: 0.65 }), [0.52, 0.09, 0.012], [0.78, 2.105, -3.328], false);
     for (let i = 0; i < 3; i++) {
-      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.04, 24), mat(0x101b20, 0.42, { metalness: 0.25 }));
-      dial.rotation.x = Math.PI / 2; dial.position.set(0.12 + i * 0.25, 2.29, -3.38); dashboard.add(dial);
-      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.08, 0.018), mat(0xf6b45e, 0.38, { emissive: 0x563015 }));
-      needle.position.set(0.12 + i * 0.25, 2.31, -3.405); dashboard.add(needle);
+      this.addBox(dashboard, dark, [0.16, 0.075, 0.025], [0.5 + i * 0.28, 2.28, -3.45], false);
+      for (let l = 0; l < 4; l++) this.addBox(dashboard, trim, [0.012, 0.055, 0.014], [0.445 + i * 0.28 + l * 0.035, 2.28, -3.468], false);
     }
-    const gearStick = new THREE.Group(); gearStick.position.set(0.68, 2.1, -2.82); dashboard.add(gearStick);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.38, 10), metal); stick.position.y = 0.18; gearStick.add(stick);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), dark); knob.position.y = 0.39; gearStick.add(knob);
+    for (let i = 0; i < 6; i++) {
+      const x = 0.49 + (i % 3) * 0.22;
+      const y = 1.88 - Math.floor(i / 3) * 0.15;
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.045), i === 1 ? buttonAmber : (i === 4 ? buttonGreen : dark));
+      btn.position.set(x, y, -3.31); dashboard.add(btn);
+    }
+    // Rotary HVAC knobs and the transmission selector have metallic collars.
+    for (let i = 0; i < 3; i++) {
+      const knobRing = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.045, 20), trim);
+      knobRing.rotation.x = Math.PI / 2; knobRing.position.set(0.52 + i * 0.24, 1.61, -3.28); dashboard.add(knobRing);
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.052, 18), dark);
+      knob.rotation.x = Math.PI / 2; knob.position.set(0.52 + i * 0.24, 1.61, -3.315); dashboard.add(knob);
+    }
+    const gearStick = new THREE.Group(); gearStick.position.set(1.02, 2.05, -2.62); dashboard.add(gearStick);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.4, 12), trim); stick.position.y = 0.18; gearStick.add(stick);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), dark); knob.position.y = 0.4; gearStick.add(knob);
+    // Driver seat, rubber floor and separate brake/throttle pedals for a convincing cab silhouette.
+    this.addBox(dashboard, mat(0x182326, 0.98), [2.25, 0.12, 3.45], [0, 0.72, -0.15]);
+    const driverSeat = new THREE.Group(); driverSeat.position.set(-0.67, 1.02, -0.72); dashboard.add(driverSeat);
+    const seatFabric = mat(0x26363a, 0.96);
+    this.addBox(driverSeat, seatFabric, [0.66, 0.2, 0.72], [0, 0.28, 0.12]);
+    this.addBox(driverSeat, seatFabric, [0.66, 0.95, 0.2], [0, 0.78, 0.38]);
+    this.addBox(driverSeat, dark, [0.72, 0.12, 0.72], [0, 0.12, 0.12]);
+    this.addBox(driverSeat, trim, [0.04, 0.62, 0.06], [-0.31, 0.72, 0.38], false);
+    this.addBox(driverSeat, trim, [0.04, 0.62, 0.06], [0.31, 0.72, 0.38], false);
+    for (let i = 0; i < 2; i++) {
+      const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.07), mat(0x596568, 0.82, { metalness: 0.24 }));
+      pedal.position.set(-0.86 + i * 0.25, 0.91, -2.5); pedal.rotation.x = -0.2; dashboard.add(pedal);
+      for (let rib = 0; rib < 3; rib++) this.addBox(dashboard, dark, [0.12, 0.012, 0.012], [-0.86 + i * 0.25, 0.84 + rib * 0.055, -2.54], false);
+    }
+    // Steering column stalks, A-pillars, sun visor, rear-view mirror and wipers.
+    for (const side of [-1, 1]) {
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.34, 9), dark);
+      stalk.position.set(-0.69 + side * 0.31, 2.34, -3.02); stalk.rotation.z = side * 0.72; dashboard.add(stalk);
+      this.addBox(root, dark, [0.13, 1.32, 0.16], [side * 1.18, 2.88, -3.93]);
+    }
+    this.addBox(root, dark, [0.7, 0.12, 0.18], [-0.6, 3.51, -3.76]);
+    this.addBox(root, dark, [0.27, 0.13, 0.12], [0, 3.35, -3.72]);
+    this.addBox(root, blackGlass, [0.36, 0.13, 0.055], [0, 3.27, -3.68]);
+    const addWiper = (x, y, z, angle) => {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.025, 1.0, 8), dark);
+      arm.position.set(x, y, z); arm.rotation.z = angle; root.add(arm);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.026, 0.035), rubber);
+      blade.position.set(x, y - 0.47, z - 0.008); blade.rotation.z = angle; root.add(blade);
+    };
+    addWiper(-0.52, 2.45, -3.89, -0.56); addWiper(0.42, 2.45, -3.89, 0.5);
 
     // Seats and seated passengers, initially hidden until the pickup stop.
     const passengerGroups = [];
@@ -273,12 +378,14 @@ export class MountainWorld {
       stem.position.set(side * 1.53, 2.98, -3.45); stem.rotation.x = -0.22; root.add(stem);
       const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.38, 0.46), dark);
       mirror.position.set(side * 1.61, 3.02, -3.76); root.add(mirror);
+      const mirrorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.29, 0.36), mat(0x82a4a8, 0.16, { metalness: 0.72 }));
+      mirrorGlass.position.set(side * 1.70, 3.02, -3.76); root.add(mirrorGlass);
       mirrorPivots.push(mirror);
     }
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 14), lamp);
     beacon.position.set(0, 4.03, -0.4); root.add(beacon);
 
-    return { root, wheels, steeringPivot, doorPivots, gearStick, passengerGroups, dashboard, beacon, rearLampMaterial: redLamp, headLampMaterial: lamp, mirrorPivots, passengerCount: 0, doorTarget: 0, doorCurrent: 0 };
+    return { root, wheels, steeringPivot, doorPivots, gearStick, passengerGroups, dashboard, instrumentCanvas, instrumentCtx, instrumentTexture, dialNeedles, beacon, rearLampMaterial: redLamp, headLampMaterial: lamp, mirrorPivots, passengerCount: 0, doorTarget: 0, doorCurrent: 0 };
   }
 
   disposeGroup(group) {
@@ -412,7 +519,7 @@ export class MountainWorld {
   updateLandmarkVisibility(distance) {
     if (this.stopSequence) return;
     for (const stop of Object.values(this.stopGroups)) {
-      if (stop) stop.visible = Math.abs((stop.userData.distance || 0) - distance) < 510;
+      if (stop) stop.visible = Math.abs((stop.userData.distance || 0) - distance) < 760;
     }
     for (const entry of this.featureEntries) {
       entry.group.visible = Math.abs(entry.distance - distance) < entry.range;
@@ -664,6 +771,13 @@ export class MountainWorld {
     const propCount = 10 + (route.id % 4);
     for (let i = 0; i < propCount; i++) {
       const d = startDistance + (0.06 + random() * 0.88) * (endDistance - startDistance);
+      // Keep a clear sightline and a vegetation-free apron around both passenger stops.
+      // Stops are fixed landmarks outside the streamed chunks, so props must never spawn
+      // on top of their shelter, sign, approach lane or illuminated parking bay.
+      const pickupClearance = Math.abs(d - this.pickupDistance) < 68;
+      const terminalDistance = this.length - 24;
+      const terminalClearance = Math.abs(d - terminalDistance) < 82;
+      if (pickupClearance || terminalClearance) continue;
       const { point, right } = this.basisAt(d / this.length);
       const side = random() > .5 ? 1 : -1;
       const distance = halfWidth + 5 + random() * (side === (route.cliffSide || 1) ? 52 : 34);
@@ -1053,7 +1167,55 @@ export class MountainWorld {
     return { height: point.y, slope: tangent.y, t, tangent };
   }
 
-  setCameraMode(mode) { this.cameraMode = mode % 2; }
+  setDashboardTelemetry(data = {}) {
+    this.dashboardData = { ...(this.dashboardData || {}), ...data };
+  }
+
+  updateDashboardDisplay(delta = 0) {
+    this.dashboardRefresh = (this.dashboardRefresh || 0) + delta;
+    if (this.dashboardRefresh < 0.12 || !this.bus.instrumentCtx) return;
+    this.dashboardRefresh = 0;
+    const ctx = this.bus.instrumentCtx;
+    const d = this.dashboardData || {};
+    const speed = Math.round(d.speed || 0);
+    const rpm = Math.round(d.rpm || 700);
+    const brake = Math.round(d.brakeTemp || 68);
+    const engine = Math.round(d.engineTemp || 78);
+    const w = 512, h = 256;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#071116'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#14252a'; ctx.fillRect(8, 8, 496, 240);
+    ctx.strokeStyle = '#587176'; ctx.lineWidth = 2; ctx.strokeRect(10, 10, 492, 236);
+    ctx.fillStyle = '#a4c5c1'; ctx.font = 'bold 19px Arial'; ctx.fillText('MOUNTAIN COACH  |  VEHICLE SYSTEMS', 24, 35);
+    ctx.strokeStyle = '#35545a'; ctx.beginPath(); ctx.moveTo(24, 48); ctx.lineTo(488, 48); ctx.stroke();
+    ctx.fillStyle = '#f2f4e8'; ctx.font = 'bold 76px Arial'; ctx.fillText(String(speed).padStart(3, '0'), 25, 143);
+    ctx.fillStyle = '#9fb6b5'; ctx.font = 'bold 20px Arial'; ctx.fillText('KM/H', 196, 140);
+    ctx.fillStyle = '#f1b56c'; ctx.font = 'bold 25px Arial'; ctx.fillText(`GEAR ${d.gear || 'D1'}`, 25, 185);
+    ctx.fillStyle = '#b7c8c5'; ctx.font = 'bold 18px Arial'; ctx.fillText(`ENGINE  ${rpm.toLocaleString('en-US')} RPM`, 25, 220);
+    const bar = (x, y, label, value, max, color) => {
+      ctx.fillStyle = '#9db1af'; ctx.font = 'bold 14px Arial'; ctx.fillText(label, x, y - 8);
+      ctx.fillStyle = '#263d41'; ctx.fillRect(x, y, 190, 13);
+      ctx.fillStyle = color; ctx.fillRect(x, y, 190 * clamp(value / max, 0, 1), 13);
+      ctx.fillStyle = '#e6eee8'; ctx.font = 'bold 16px Arial'; ctx.fillText(`${value}°C`, x, y + 39);
+    };
+    bar(278, 88, 'BRAKE TEMPERATURE', brake, 260, brake >= 155 ? '#ee7359' : '#e5ad60');
+    bar(278, 167, 'ENGINE TEMPERATURE', engine, 140, engine >= 105 ? '#ee7359' : '#70b7c3');
+    ctx.fillStyle = d.brakeFailed ? '#ff7b68' : (d.engineRunning === false ? '#ff7b68' : '#83d7a1');
+    ctx.font = 'bold 15px Arial'; ctx.fillText(d.brakeFailed ? 'BRAKE SYSTEM FAILURE' : (d.engineRunning === false ? 'ENGINE PROTECTION ACTIVE' : 'ALL SYSTEMS MONITORED'), 278, 235);
+    this.bus.dialNeedles.forEach((needle, index) => {
+      const value = index === 0 ? clamp(speed / 120, 0, 1) : index === 1 ? clamp(rpm / 3200, 0, 1) : clamp(brake / 260, 0, 1);
+      needle.rotation.z = -0.85 + value * 1.7;
+    });
+    this.bus.instrumentTexture.needsUpdate = true;
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode % 2;
+    const shell = document.getElementById('game-shell');
+    shell?.classList.toggle('cockpit-view', this.cameraMode === 1);
+    this.camera.fov = this.cameraMode === 1 ? 74 : 64;
+    this.camera.updateProjectionMatrix();
+  }
 
   updateCamera(delta, speed = 0) {
     if (!this._lastBusInfo) return;
@@ -1074,9 +1236,16 @@ export class MountainWorld {
       return;
     }
     if (this.cameraMode === 1) {
-      const desired = busPos.clone().addScaledVector(tangent, 1.35).add(new THREE.Vector3(0, 2.58, 0)).addScaledVector(right, -0.52);
-      const look = busPos.clone().addScaledVector(tangent, 42).add(new THREE.Vector3(0, 2.2, 0));
-      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 10));
+      // True driver's eye point inside the coach cab. Camera and view direction
+      // inherit the bus transform, so the dashboard stays in the foreground and
+      // the road, mirrors and road edges remain visible through the windshield.
+      this.bus.root.updateMatrixWorld(true);
+      const bob = Math.sin((this.cockpitClock = (this.cockpitClock || 0) + dt) * 8.5) * Math.min(Math.abs(speed) * 0.0007, 0.018);
+      const desired = this.bus.root.localToWorld(new THREE.Vector3(-0.56, 2.88 + bob, -2.28));
+      const look = this.bus.root.localToWorld(new THREE.Vector3(-0.23, 2.86, -85));
+      const localUp = new THREE.Vector3(0, 1, 0).transformDirection(this.bus.root.matrixWorld);
+      this.camera.up.copy(localUp);
+      this.camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
       this.camera.lookAt(look);
     } else {
       const behind = 14 + Math.min(Math.abs(speed) * 0.12, 5.2);
@@ -1109,6 +1278,7 @@ export class MountainWorld {
     this.updateBusPosition(distance, lateral, speed, steering, false, headingOffset);
     this.updateStopMarkers(delta);
     this.updateCamera(delta, speed);
+    this.updateDashboardDisplay(delta);
     this.renderer.render(this.scene, this.camera);
   }
 
