@@ -37,15 +37,19 @@ A standalone 3D mountain-coach career game for GitHub Pages. It does not use Fir
 | Key | Action |
 |---|---|
 | W / ↑ | Accelerate |
-| S / ↓ | Brake |
+| S / ↓ | Service brake |
 | A / ← | Steer left |
 | D / → | Steer right |
-| Space | Handbrake |
+| B | Toggle parking brake (required to board / unload; starts set) |
+| 1–6 | Select manual forward gear |
+| Space | Momentary handbrake |
 | R | Toggle drive / reverse while stopped |
-| E | Board or unload when stopped in the highlighted bay |
+| E | Board or unload when stopped in the highlighted bay with parking brake set |
 | C | Switch chase / cockpit camera |
 | H | Horn |
 | Esc | Pause |
+
+The transmission has six manually selected forward gears, an RPM-based shift assistant and a 120 km/h speed limiter. Higher RPM and heavy uphill load increase engine temperature faster. Applying the parking brake prevents movement and is mandatory before the passenger doors can be used.
 
 ## Runtime requirements
 
@@ -63,3 +67,24 @@ The game is a browser-based ES module project. Three.js is loaded from the jsDel
 - Updated module query versions to avoid stale GitHub Pages browser caches after replacement.
 
 The game still uses chunk streaming and capped 1080p-equivalent rendering; the cockpit detail is kept low-poly to avoid adding a large shadow or post-processing cost.
+
+
+## Updated driving controls
+- W / Up: throttle
+- S / Down: service brake
+- A / D: steering
+- B: toggle parking brake (must be set before E passenger boarding or unloading)
+- 1–6: select manual forward gears
+- R: toggle reverse/drive when stopped
+- C: switch chase/cockpit camera
+- E: passenger boarding/unloading at a stop
+- Speed limiter: 120 km/h
+- Shift assistant recommends an upshift at high RPM and a downshift when the engine is lugging.
+
+## Cockpit and transmission update
+- Driver camera moved back and raised; the dash top was narrowed and lowered so it no longer fills the windshield view.
+- The instrument screen shows speed, RPM, selected gear, both temperatures, parking-brake state and the 120 km/h limit.
+- The gear selector moves to match reverse or gears 1–6; gear changes include a short torque interruption.
+- The separate parking-brake lever physically changes position when B is toggled.
+- RPM now derives from selected gear and speed; higher RPM, throttle load and uphill load heat the engine faster.
+- Passenger boarding and unloading are blocked until the bus is stopped and the parking brake is set.

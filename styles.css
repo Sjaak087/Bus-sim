@@ -58,3 +58,17 @@
 /* Cockpit visibility: disable the menu-grade cinematic vignette while driving from the cab. */
 #game-shell.cockpit-view .vignette{background:linear-gradient(0deg,rgba(5,11,15,.10),transparent 24%,rgba(5,11,15,.035));}
 #game-shell.cockpit-view .grain{opacity:.018;}
+
+/* Manual coach transmission, parking brake and unobstructed cockpit HUD */
+.drive-utility{display:flex;align-items:flex-end;gap:8px;flex-direction:column;min-width:190px;margin-bottom:4px}
+.shift-advisor{display:grid;gap:4px;min-width:190px;padding:9px 12px;background:rgba(9,19,26,.88);border:1px solid rgba(235,243,236,.18);backdrop-filter:blur(8px)}
+.shift-advisor span{font-size:7px;letter-spacing:1.6px;color:#a6b6b1;font-weight:800}
+.shift-advisor b{font:800 12px var(--display);letter-spacing:.8px;color:#9bd3a7}
+.shift-advisor.shift-needed{border-color:rgba(241,163,75,.7);box-shadow:0 0 15px rgba(241,163,75,.15)}
+.shift-advisor.shift-needed b{color:#ffc06d}
+.parking-brake-indicator{padding:7px 10px;background:rgba(9,19,26,.88);border:1px solid rgba(140,210,160,.28);font-size:8px;letter-spacing:1px;font-weight:900;color:#9bd3a7}
+.parking-brake-indicator.is-set{color:#ffc06d;border-color:rgba(241,163,75,.75);background:rgba(58,37,18,.9)}
+.speed-limit-note{font-size:6px;letter-spacing:1px;color:#aab8b4;margin-top:4px;text-align:right}
+.speed-limit-note b{font-size:9px;color:#ffc06d}
+@media(max-width:850px){.drive-utility{min-width:145px}.shift-advisor{min-width:145px;padding:7px 9px}}
+@media(max-width:600px){.drive-utility{position:absolute;right:8px;bottom:150px;min-width:0;gap:5px}.shift-advisor{min-width:126px;padding:6px 8px}.shift-advisor b{font-size:9px}.parking-brake-indicator{font-size:6px;padding:6px 7px}.speed-limit-note{font-size:5px}.mobile-utility #parkbrake-btn{background:rgba(177,111,41,.82);color:#fff}}

@@ -82,7 +82,8 @@
             <div class="control-item"><kbd>W</kbd><kbd>↑</kbd><div><b>ACCELERATE</b><small>Build speed and climb hills.</small></div></div>
             <div class="control-item"><kbd>S</kbd><kbd>↓</kbd><div><b>BRAKE</b><small>Brake temperature rises while braking.</small></div></div>
             <div class="control-item"><kbd>A</kbd><kbd>←</kbd><kbd>D</kbd><kbd>→</kbd><div><b>STEER</b><small>A turns LEFT and D turns RIGHT. The steering returns gently to centre.</small></div></div>
-            <div class="control-item"><kbd>SPACE</kbd><div><b>HANDBRAKE</b><small>Strong short braking, with extra heat.</small></div></div>
+            <div class="control-item"><kbd>B</kbd><div><b>PARKING BRAKE</b><small>Toggle the parking brake. It must be set before passengers can board or leave; the physical lever moves in the cockpit.</small></div></div>
+            <div class="control-item"><kbd>1–6</kbd><div><b>MANUAL GEARS</b><small>Select gears 1 through 6. Follow the live RPM assistant; the bus is limited to 120 km/h.</small></div></div>
             <div class="control-item"><kbd>R</kbd><div><b>REVERSE / DRIVE</b><small>Stop completely, then switch between D and R.</small></div></div>
             <div class="control-item"><kbd>E</kbd><div><b>DOORS / PASSENGERS</b><small>Drive into the highlighted pull-in bay, stop beside the shelter, then board or unload in a cutscene.</small></div></div>
             <div class="control-item"><kbd>C</kbd><div><b>CAMERA</b><small>Switch between chase and cockpit views.</small></div></div>
@@ -148,14 +149,15 @@
       </div>
 
       <div class="bottom-hud">
-        <div class="speed-panel"><div class="speedometer-dial"><div class="speedometer-ticks"></div><i class="speed-needle" id="speed-needle"></i><i class="speed-hub"></i><div class="speed-digital"><strong id="speed-value">0</strong><small>KM/H</small></div></div><div class="gear-box"><small>GEAR</small><b id="gear-value">D1</b><span id="transmission-mode">DRIVE</span></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><b id="rpm-value">700</b></div><div class="rpm-bar"><i id="rpm-bar"></i></div><div class="steer-meter"><span>STEER</span><i><b id="steering-indicator"></b></i></div></div></div>
+        <div class="speed-panel"><div class="speedometer-dial"><div class="speedometer-ticks"></div><i class="speed-needle" id="speed-needle"></i><i class="speed-hub"></i><div class="speed-digital"><strong id="speed-value">0</strong><small>KM/H</small></div></div><div class="gear-box"><small>GEAR</small><b id="gear-value">D1</b><span id="transmission-mode">DRIVE</span></div><div class="rpm-wrap"><div class="rpm-label"><span>RPM</span><b id="rpm-value">700</b></div><div class="rpm-bar"><i id="rpm-bar"></i></div><div class="steer-meter"><span>STEER</span><i><b id="steering-indicator"></b></i></div><div class="speed-limit-note">LIMIT <b>120</b> KM/H</div></div></div>
+        <div class="drive-utility"><div id="shift-advisor" class="shift-advisor"><span>SHIFT ASSISTANT</span><b id="shift-advice">GEAR OK</b></div><div id="parking-brake-indicator" class="parking-brake-indicator is-set">PARK BRAKE ON · B</div></div>
         <div class="drive-feedback"><span id="drive-message">READY TO CLIMB</span><div class="drive-lights"><i class="active"></i><i></i><i></i></div></div>
-        <div class="control-hint"><span>W</span> GAS <i></i><span>S</span> BRAKE <i></i><span>A / D</span> STEER <i></i><span>R</span> REVERSE <i></i><span>E</span> DOORS</div>
+        <div class="control-hint"><span>W</span> GAS <i></i><span>S</span> BRAKE <i></i><span>A / D</span> STEER <i></i><span>R</span> REVERSE <i></i><span>1–6</span> GEARS <i></i><span>B</span> PARK BRAKE <i></i><span>E</span> DOORS</div>
       </div>
 
       <div id="alert-banner" class="alert-banner hidden"><span>!</span><b id="alert-text">BRAKES OVERHEATING</b></div>
       <div id="engine-stall-overlay" class="stall-overlay hidden"><div class="stall-box"><span>ENGINE PROTECTION</span><b>ENGINE SHUT DOWN</b><p>Let the engine cool before it can restart.</p><div class="stall-temp"><strong id="stall-temp">125</strong>°C</div></div></div>
-      <div id="mobile-controls" class="mobile-controls"><div class="steer-touch"><button data-control="left">◀</button><button data-control="right">▶</button></div><div class="pedal-touch"><button data-control="brake" class="touch-brake">BRAKE</button><button data-control="throttle" class="touch-gas">GAS</button></div><div class="mobile-utility"><button id="reverse-btn">R</button><button id="interact-btn">E · DOOR</button><button data-control="handbrake">HB</button><button id="horn-btn">HORN</button></div></div>
+      <div id="mobile-controls" class="mobile-controls"><div class="steer-touch"><button data-control="left">◀</button><button data-control="right">▶</button></div><div class="pedal-touch"><button data-control="brake" class="touch-brake">BRAKE</button><button data-control="throttle" class="touch-gas">GAS</button></div><div class="mobile-utility"><button id="reverse-btn">R</button><button id="parkbrake-btn">PARK</button><button id="interact-btn">E · DOOR</button><button data-control="handbrake">HB</button><button id="horn-btn">HORN</button></div></div>
     </section>
 
     <div id="cutscene-overlay" class="cutscene-overlay hidden" aria-live="assertive">
@@ -173,6 +175,6 @@
     <div id="toast" class="toast"></div>
     <div class="build-tag">MOUNTAIN BUS CAREER <span>•</span> COACH SIMULATOR 3.0</div>
   </div>
-  <script type="module" src="./game.js?v=20261206-cockpit-v2"></script>
+  <script type="module" src="./game.js?v=20261206-real-controls-v3"></script>
 </body>
 </html>
